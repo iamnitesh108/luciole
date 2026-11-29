@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <glib.h>
 #include <string_view>
@@ -55,12 +56,13 @@ namespace {
   struct Counts {
     std::size_t done = 0, failed = 0, cancelled = 0, skipped = 0;
     bool partial = false;
-    void finish(JobActivity& activity) const {
+    // `duration` follows the completed count ("3 completed in 1m 12s") when the service timed the job.
+    void finish(JobActivity& activity, std::string_view duration = {}) const {
       activity.finished = true;
       activity.state = failed || partial ? (done || partial ? ActivityState::Partial : ActivityState::Failed)
           : cancelled                    ? ActivityState::Cancelled
                                          : ActivityState::Succeeded;
-      activity.summary = std::format("{} completed", done);
+      activity.summary = std::format("{} completed{}", done, duration);
       if (failed) {
         activity.summary += std::format(" · {} failed", failed);
       }
@@ -75,16 +77,27 @@ namespace {
       }
     }
   };
+  // Formats a [0, 1] fraction once for both the row and Details, keeping incomplete work at 99% at most.
+  std::string percentText(float fraction, bool complete) {
+    const float clamped = std::clamp(fraction, 0.0F, 1.0F);
+    int percent = static_cast<int>(std::lround(clamped * 100.0F));
+    if (!complete && percent >= 100) {
+      percent = 99;
+    }
+    return std::format("{}%", percent);
+  }
   void progress(JobActivity& activity, std::size_t done, std::size_t total) {
     activity.state = ActivityState::Working;
     activity.summary = total ? std::format("{} of {} items", done, total) : std::format("{} items", done);
     if (total) {
-      activity.progress = std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0F, 1.0F);
+      const float ratio = std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0F, 1.0F);
+      activity.progress = ratio;
+      activity.progressText = percentText(ratio, done >= total);
     }
   }
   void transferResults(
       JobActivity& activity, const std::vector<luciole::TransferResult>& results, bool details,
-      std::string_view completedLabel = {}
+      std::string_view completedLabel = {}, std::string_view duration = {}
   ) {
     constexpr std::array names{"Moved", "Copied", "Skipped", "Failed", "Cancelled", "Partial", "Linked", "Deleted"};
     Counts counts;
@@ -127,7 +140,7 @@ namespace {
         append(append, result, 0);
       }
     }
-    counts.finish(activity);
+    counts.finish(activity, duration);
     report.publish(activity, details);
   }
   void simple(
@@ -155,8 +168,11 @@ namespace {
     }
     report.publish(activity, details);
   }
-  // Minutes and seconds for a remaining-time estimate, hours appear when needed.
+  // Duration string for remaining/elapsed time: days and hours past 24h, hours and minutes past 1h.
   std::string timeText(std::uint64_t seconds) {
+    if (seconds >= 86400) {
+      return std::format("{}d {:02}h", seconds / 86400, (seconds % 86400) / 3600);
+    }
     if (seconds >= 3600) {
       return std::format("{}h {:02}m", seconds / 3600, (seconds % 3600) / 60);
     }
@@ -165,7 +181,77 @@ namespace {
     }
     return std::format("{}s", seconds);
   }
-  // What the size scan has found so far, for the row and the dialog alike.
+  // Splits a GLib formatted size ("5.9\u00a0GiB") into value and unit suffix for compact ratios.
+  std::pair<std::string_view, std::string_view> splitSizeUnit(std::string_view formatted) {
+    constexpr std::string_view kNbsp = "\u00a0";
+    if (const auto pos = formatted.rfind(kNbsp); pos != std::string_view::npos) {
+      return {formatted.substr(0, pos), formatted.substr(pos)};
+    }
+    if (const auto pos = formatted.rfind(' '); pos != std::string_view::npos) {
+      return {formatted.substr(0, pos), formatted.substr(pos)};
+    }
+    return {formatted, {}};
+  }
+  // Compact byte ratio for the inline row ("5.9 / 12.3 GiB", or "48.2 GiB / 1.4 TiB+").
+  std::string compactBytesText(const luciole::TransferProgress& measured) {
+    const std::string done = sizeText(measured.bytes);
+    if (!measured.bytesTotal || !*measured.bytesTotal) {
+      return done + " transferred";
+    }
+    const std::string total = sizeText(*measured.bytesTotal);
+    const auto [doneVal, doneUnit] = splitSizeUnit(done);
+    const auto [totalVal, totalUnit] = splitSizeUnit(total);
+    const char* plus = measured.partial ? "+" : "";
+    if (!doneUnit.empty() && doneUnit == totalUnit) {
+      return std::format("{} / {}{}{}", doneVal, totalVal, totalUnit, plus);
+    }
+    return std::format("{} / {}{}", done, total, plus);
+  }
+  // Compact file count for the inline row; hides noisy "0/1 files" on single-file transfers.
+  std::string compactFilesText(const luciole::TransferProgress& measured) {
+    if (!measured.filesTotal || !*measured.filesTotal) {
+      return {};
+    }
+    if (*measured.filesTotal == 1 && !measured.partial && measured.total <= 1) {
+      return {};
+    }
+    if (measured.estimating) {
+      return std::format("{}+ files", *measured.filesTotal);
+    }
+    return std::format("{}/{}{} files", measured.files.value_or(0), *measured.filesTotal, measured.partial ? "+" : "");
+  }
+  struct ProgressFraction {
+    float value = 0.0F;
+    bool complete = false;
+  };
+  // Determinate progress fraction for a measured transfer; drops the fraction once work surpasses a
+  // bounded partial lower bound so the bar turns indeterminate instead of claiming 100%.
+  std::optional<ProgressFraction> transferFraction(const luciole::TransferProgress& measured) {
+    if (!measured.estimating && measured.bytesTotal && *measured.bytesTotal) {
+      if (measured.partial && measured.bytes >= *measured.bytesTotal) {
+        return {};
+      }
+      const double ratio = static_cast<double>(measured.bytes) / static_cast<double>(*measured.bytesTotal);
+      return ProgressFraction{
+          .value = std::clamp(static_cast<float>(ratio), 0.0F, 1.0F), .complete = measured.bytes >= *measured.bytesTotal
+      };
+    }
+    // Zero-payload transfers (empty regular files or symlink-only folders) progress by measured files.
+    if (!measured.estimating && measured.filesTotal && *measured.filesTotal) {
+      const auto done = measured.files.value_or(0);
+      if (measured.partial && done >= *measured.filesTotal) {
+        return {};
+      }
+      const float ratio = static_cast<float>(done) / static_cast<float>(*measured.filesTotal);
+      return ProgressFraction{.value = std::clamp(ratio, 0.0F, 1.0F), .complete = done >= *measured.filesTotal};
+    }
+    if (!measured.estimating && measured.completed && measured.total) {
+      const float ratio = static_cast<float>(measured.completed) / static_cast<float>(measured.total);
+      return ProgressFraction{.value = std::clamp(ratio, 0.0F, 1.0F), .complete = measured.completed >= measured.total};
+    }
+    return {};
+  }
+  // What the size scan has found so far, for the details dialog.
   std::string measuringText(const luciole::TransferProgress& measured) {
     return measured.bytesTotal && *measured.bytesTotal
         ? std::format("at least {} so far", sizeText(*measured.bytesTotal))
@@ -189,51 +275,68 @@ namespace {
         "{} of {}{} files", measured.files.value_or(0), *measured.filesTotal, measured.partial ? "+" : ""
     );
   }
-  // Time left at the current speed; empty without a measured total and a speed.
+  // Time left at the smoothed ETA speed (falling back to live speed); empty without total and rate.
   std::string remainingText(const luciole::TransferProgress& measured) {
-    if (!measured.bytesTotal
-        || !measured.bytesPerSecond
-        || !*measured.bytesPerSecond
-        || *measured.bytesTotal <= measured.bytes) {
+    const auto rate = measured.etaBytesPerSecond.value_or(measured.bytesPerSecond.value_or(0));
+    if (!measured.bytesTotal || rate == 0 || *measured.bytesTotal <= measured.bytes) {
       return {};
     }
-    const auto left = (*measured.bytesTotal - measured.bytes) / *measured.bytesPerSecond;
+    const auto left = (*measured.bytesTotal - measured.bytes) / rate;
     // A lower-bound total makes the estimate optimistic, so it says so.
-    return left ? std::string(measured.partial ? "~" : "") + timeText(left) : std::string("less than a second");
+    return left ? std::string(measured.partial ? "~" : "") + timeText(left) : std::string("<1s");
   }
 } // namespace
 
-std::string transferMetersText(const luciole::TransferProgress& measured) {
-  std::string text;
-  const auto add = [&text](const std::string& part) {
-    if (part.empty()) {
-      return;
-    }
-    if (!text.empty()) {
-      text += " · ";
-    }
-    text += part;
-  };
-  add(measured.estimating ? "Measuring size · " + measuringText(measured) : transferredText(measured) + " transferred");
-  // Item counts carry the job when no byte total was measured.
-  if (!(measured.bytesTotal && *measured.bytesTotal) && measured.total) {
-    add(std::format("{} of {} items", measured.completed, measured.total));
+void applyTransferMeters(const luciole::TransferProgress& measured, luciole::JobActivity& activity, bool paused) {
+  activity.progress.reset();
+  activity.progressText.clear();
+  activity.progressPending = measured.estimating;
+  activity.statusRight.clear();
+  activity.detailLeft.clear();
+  activity.detailRight.clear();
+  activity.currentItem.clear();
+  if (const auto fraction = transferFraction(measured)) {
+    activity.progress = fraction->value;
+    activity.progressText = percentText(fraction->value, fraction->complete);
+  } else if (measured.estimating) {
+    activity.progressText = "…";
   }
-  if (measured.bytesPerSecond && *measured.bytesPerSecond) {
-    add(sizeText(*measured.bytesPerSecond) + "/s");
-  }
-  add(filesText(measured));
-  if (const auto left = remainingText(measured); !left.empty()) {
-    add(left + " left");
+  if (measured.estimating) {
+    activity.statusRight = paused ? "Paused" : "Measuring size…";
+    std::string found;
+    if (measured.bytesTotal && *measured.bytesTotal) {
+      found = sizeText(*measured.bytesTotal) + "+ found";
+    } else if (measured.bytes) {
+      found = sizeText(measured.bytes) + " transferred";
+    }
+    if (const auto files = compactFilesText(measured); !files.empty()) {
+      if (!found.empty()) {
+        found += " · ";
+      }
+      found += files;
+    }
+    activity.detailLeft = std::move(found);
+  } else {
+    // A paused job has no speed or time left, so "Paused" takes the speed's place.
+    if (paused) {
+      activity.statusRight = "Paused";
+    } else if (measured.bytesPerSecond && *measured.bytesPerSecond) {
+      activity.statusRight = sizeText(*measured.bytesPerSecond) + "/s";
+    }
+    std::string left = compactBytesText(measured);
+    if (const auto files = compactFilesText(measured); !files.empty()) {
+      left += " · " + files;
+    } else if (!(measured.bytesTotal && *measured.bytesTotal) && measured.total) {
+      left += std::format(" · {} of {} items", measured.completed, measured.total);
+    }
+    activity.detailLeft = std::move(left);
+    if (const auto eta = paused ? std::string() : remainingText(measured); !eta.empty()) {
+      activity.detailRight = eta + " left";
+    }
   }
   if (!measured.current.empty()) {
-    // The item being worked on is the one field that does not fit beside the totals.
-    if (!text.empty()) {
-      text += '\n';
-    }
-    text += "Now: " + measured.current;
+    activity.currentItem = measured.current;
   }
-  return text;
 }
 
 namespace {
@@ -248,18 +351,22 @@ namespace {
     text += std::format("{:<13}{}", label, value);
   }
   // Everything the transfer measured, including the elapsed time of a finished attempt.
-  std::string
-  infoText(const luciole::TransferProgress& measured, bool done, std::optional<std::chrono::milliseconds> elapsed) {
+  std::string infoText(
+      const luciole::TransferProgress& measured, bool done, std::optional<std::chrono::milliseconds> elapsed,
+      bool activeMeters
+  ) {
     std::string text;
     addField(
         text, measured.estimating ? "Measuring" : "Transferred",
         measured.estimating ? measuringText(measured) : transferredText(measured)
     );
-    const std::optional<std::uint64_t> speed = done && elapsed && elapsed->count() > 0 && measured.bytes
-        ? std::optional<std::uint64_t>(measured.bytes * 1000U / static_cast<std::uint64_t>(elapsed->count()))
-        : measured.bytesPerSecond;
-    if (speed && *speed) {
-      addField(text, "Speed", sizeText(*speed) + "/s");
+    if (done || activeMeters) {
+      const std::optional<std::uint64_t> speed = done && elapsed && elapsed->count() > 0 && measured.bytes
+          ? std::optional<std::uint64_t>(measured.bytes * 1000U / static_cast<std::uint64_t>(elapsed->count()))
+          : measured.bytesPerSecond;
+      if (speed && *speed) {
+        addField(text, "Speed", sizeText(*speed) + "/s");
+      }
     }
     addField(text, "Files", filesText(measured));
     if (measured.total) {
@@ -270,7 +377,7 @@ namespace {
       if (elapsed) {
         addField(text, "Elapsed", timeText(static_cast<std::uint64_t>(elapsed->count() / 1000)));
       }
-    } else {
+    } else if (activeMeters) {
       addField(text, "Remaining", remainingText(measured));
     }
     if (!measured.current.empty()) {
@@ -288,28 +395,38 @@ namespace {
     }
     const auto measured = service.progress();
     if (job.running()) {
-      activity.info = infoText(measured, false, {});
-      if (service.flushPhase() != luciole::TransferFlush::None) {
+      const bool flushing = service.flushPhase() != luciole::TransferFlush::None;
+      const bool waiting = job.conflict().has_value();
+      // A parked job has no live speed or time left, so the dialog leaves them out as the row does.
+      activity.info = infoText(measured, false, {}, !flushing && !waiting && !service.paused());
+      if (flushing) {
         activity.state = ActivityState::Working;
         activity.summary = "Writing to device…";
+        activity.statusRight = "Writing to device…";
+        activity.writingToDevice = true;
+        if (measured.bytes) {
+          activity.detailLeft = sizeText(measured.bytes) + " transferred";
+        }
         return;
       }
-      activity.meters = transferMetersText(measured);
-      activity.state = measured.bytes || measured.completed ? ActivityState::Working : ActivityState::Preparing;
-      activity.summary = std::format(
-          "{} transferred · {} of {} source items", sizeText(measured.bytes), measured.completed, measured.total
-      );
-      // A measured byte total divides the job far more finely than item counts, but a fraction only
-      // appears once bytes have actually moved.
-      if (measured.bytes && measured.bytesTotal && *measured.bytesTotal) {
-        const auto total = static_cast<double>(*measured.bytesTotal);
-        activity.progress = std::min(1.0F, static_cast<float>(static_cast<double>(measured.bytes) / total));
-      } else if (measured.completed && measured.total) {
-        activity.progress = static_cast<float>(measured.completed) / static_cast<float>(measured.total);
-      }
+      activity.canPause = service.canPause();
+      activity.paused = service.paused();
+      activity.state = activity.paused
+          ? ActivityState::Paused
+          : (measured.bytes || measured.completed ? ActivityState::Working : ActivityState::Preparing);
+      activity.summary = (activity.paused ? "Paused · " : "")
+          + std::format("{} transferred · {} of {} source items", sizeText(measured.bytes), measured.completed,
+                        measured.total);
+      applyTransferMeters(measured, activity, activity.paused);
     } else {
-      activity.info = infoText(measured, true, service.elapsed());
-      transferResults(activity, service.results(), details);
+      activity.info = infoText(measured, true, service.elapsed(), false);
+      // Details hide on a clean success, so the row carries the time it took; history-loaded jobs have none.
+      std::string duration;
+      if (const auto elapsed = service.elapsed()) {
+        const auto seconds = static_cast<std::uint64_t>(elapsed->count() / 1000);
+        duration = " in " + (seconds ? timeText(seconds) : std::string("<1s"));
+      }
+      transferResults(activity, service.results(), details, {}, duration);
       activity.canRetry = service.retryable() > 0;
       if (details && !service.report().empty()) {
         activity.report = std::make_shared<const std::string>(bounded(service.report()));
@@ -351,8 +468,11 @@ namespace {
             "{} of {} archives · {}{}", service.completedArchives(), service.archiveCount(),
             service.currentArchive() ? itemName(*service.currentArchive()) + " · " : "", activity.summary
         );
-        activity.progress =
-            static_cast<float>(service.completedArchives()) / static_cast<float>(service.archiveCount());
+        const float ratio = std::clamp(
+            static_cast<float>(service.completedArchives()) / static_cast<float>(service.archiveCount()), 0.0F, 1.0F
+        );
+        activity.progress = ratio;
+        activity.progressText = percentText(ratio, service.completedArchives() >= service.archiveCount());
       }
       activity.state = activity.canReview ? ActivityState::Waiting : ActivityState::Working;
     } else if (!service.results().empty()) {
@@ -627,6 +747,13 @@ std::optional<luciole::JobActivity> jobActivity(const OperationJob& job, bool de
   if (job.conflict()) {
     activity.state = luciole::ActivityState::Waiting;
     activity.summary = "Waiting for a conflict decision";
+    activity.progressText.clear();
+    activity.statusRight.clear();
+    activity.detailLeft.clear();
+    activity.detailRight.clear();
+    activity.currentItem.clear();
+    activity.progress.reset();
+    activity.progressPending = false;
     activity.canReview = true;
   }
   if (activity.finished && !job.activityStarted() && !activity.failed() && job.kind() != JobKind::Archive) {
@@ -637,5 +764,9 @@ std::optional<luciole::JobActivity> jobActivity(const OperationJob& job, bool de
   }
   activity.title = bounded(activity.title);
   activity.summary = bounded(activity.summary);
+  activity.statusRight = bounded(activity.statusRight);
+  activity.detailLeft = bounded(activity.detailLeft);
+  activity.detailRight = bounded(activity.detailRight);
+  activity.currentItem = bounded(activity.currentItem);
   return activity;
 }

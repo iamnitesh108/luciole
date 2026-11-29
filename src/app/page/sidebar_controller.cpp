@@ -259,15 +259,16 @@ void SidebarController::removeDrive(const std::string& key) {
           &title
       ),
       ui::label(
-          {.text = "Files on this drive will no longer be available. Finish any file transfers before continuing.",
+          {.text = "Files on this drive will no longer be available.",
            .maxWidth = m_page.dialogWidth(DialogWidth::Small) - 24.0F,
            .maxLines = 4}
       ),
       ui::row(
           {.justify = FlexJustify::End, .gap = Style::spaceSm},
-          ui::button({.out = &cancel, .text = "Cancel", .variant = ButtonVariant::Ghost, .onClick = dismiss}),
+          ui::button({.out = &cancel, .text = "Cancel", .variant = ButtonVariant::Default, .onClick = dismiss}),
           ui::button(
               {.text = std::string(luciole::driveRemovalLabel(drive->removal)),
+               .variant = ButtonVariant::Primary,
                .onClick = [this, selected = *drive, closed] {
                  if (std::exchange(*closed, true)) {
                    return;

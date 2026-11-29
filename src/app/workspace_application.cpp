@@ -376,7 +376,9 @@ void WorkspaceApplication::choose(
 }
 
 bool WorkspaceApplication::hasWindows() const {
-  return std::ranges::any_of(m_hosts, [](const auto& item) { return item.second->surface.isRunning(); });
+  return std::ranges::any_of(m_hosts, [](const auto& item) {
+    return item.second->surface.isRunning() || item.second->surface.modalReplyPending();
+  });
 }
 
 void WorkspaceApplication::focus(wl_surface* surface, bool entered) {
@@ -497,6 +499,10 @@ bool WorkspaceApplication::running() {
   }
   m_hub.update(m_focused);
   bool busy = (live ? m_hub.busy() : m_hub.shutdownPending()) || m_thumbnails.clearing() || m_pins.busy();
+  for (const auto& [id, host] : m_hosts) {
+    (void)id;
+    busy |= host->surface.modalReplyPending();
+  }
   for (auto& [id, page] : m_pages) {
     if (!live) {
       page->shutdown();
@@ -542,7 +548,7 @@ bool WorkspaceApplication::running() {
   if (live) {
     std::vector<luciole::WindowId> retiredHosts;
     for (const auto& [id, host] : m_hosts) {
-      if (host->closed && std::ranges::none_of(m_pages, [&](const auto& item) {
+      if (host->closed && !host->surface.modalReplyPending() && std::ranges::none_of(m_pages, [&](const auto& item) {
             return item.second->boundSurface() == &host->surface;
           })) {
         retiredHosts.push_back(id);
@@ -1674,18 +1680,27 @@ bool WorkspaceApplication::stripPointer(Host& host, const PointerEvent& event, f
       }
     }
   }
+  // With the tabs hidden the scroll view is too, and the whole strip outside the window controls is title bar.
+  const Node* titlebarArea = host.tabsHidden ? static_cast<const Node*>(host.strip) : host.tabScroll;
   if (event.type == PointerEvent::Type::Button
       && event.pressed
       && (event.button == BTN_LEFT || event.button == BTN_RIGHT)
-      && host.tabScroll
-      && host.tabScroll->containsScenePoint(x, y)) {
-    bool child = host.newTabButton && host.newTabButton->containsScenePoint(x, y);
-    for (const auto& [tab, button] : host.buttons) {
-      (void)tab;
-      float bx = 0.0F;
-      float by = 0.0F;
-      Node::absolutePosition(button, bx, by);
-      child |= x >= bx && x <= bx + button->width();
+      && titlebarArea != nullptr
+      && titlebarArea->containsScenePoint(x, y)) {
+    bool child = false;
+    if (host.tabsHidden) {
+      for (const auto& node : host.strip->children()) {
+        child |= node->visible() && node->containsScenePoint(x, y);
+      }
+    } else {
+      child = host.newTabButton && host.newTabButton->containsScenePoint(x, y);
+      for (const auto& [tab, button] : host.buttons) {
+        (void)tab;
+        float bx = 0.0F;
+        float by = 0.0F;
+        Node::absolutePosition(button, bx, by);
+        child |= x >= bx && x <= bx + button->width();
+      }
     }
     // The empty strip works as a title bar, as browsers' tab strips do: double-click toggles maximized and a right
     // click opens the compositor's window menu. A compositor that decorates the window may still draw no title bar.

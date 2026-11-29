@@ -251,6 +251,9 @@ struct luciole::DirectoryEntries::Storage {
           entry.icon = localLinkIcon();
         } else if (item.type == FileType::Directory) {
           entry.icon = localFolderIcon();
+        } else {
+          entry.icon = index < catalogue->iconIndices.size() ? catalogue->icons.at(catalogue->iconIndices[index])
+                                                             : localFileIcon();
         }
         entry.setLinksToDirectory(item.linksToDirectory);
         entry.metadataPending = true;

@@ -9,14 +9,19 @@
 #include "thumbnails/thumbnail_worker.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <fcntl.h>
 #include <filesystem>
 #include <optional>
+#include <ranges>
+#include <string_view>
 #include <unistd.h>
+#include <utility>
 
 namespace {
   LoadedImageFile videoFilmstrip(
@@ -76,25 +81,193 @@ namespace {
     logDebug("[thumbnail] filmstrip unavailable; keeping selected video frame");
     return frame;
   }
-  std::optional<double> videoDuration(int source, const std::filesystem::path& directory, GCancellable* cancel) {
-    const auto path = directory / "duration";
+  struct VideoProbe {
+    std::optional<double> duration;
+    std::optional<int> cover; // stream index of the best embedded cover
+    int coverPacket = 0;      // 1-based position of that cover among the attached pictures, in stream order
+    bool av1 = false;         // the first non-cover video stream, the one frame sampling maps
+  };
+  template <typename T> std::optional<T> parseNumber(std::string_view text) {
+    T value{};
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    return parsed.ec == std::errc{} ? std::optional(value) : std::nullopt;
+  }
+  VideoProbe probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {
+    constexpr std::size_t kLimit = 16U * 1024U;
+    const auto path = directory / "probe";
     const luciole::Fd output(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
     if (!output.valid()
         || !luciole::runProviderProcess(
-            {"ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration", "-of",
-             "default=noprint_wrappers=1:nokey=1", "/proc/self/fd/3"},
-            source, cancel, 4096, 1, output.get(), std::chrono::seconds(2)
+            {"ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-select_streams", "v", "-show_entries",
+             "format=duration:stream=index,codec_name,width,height:stream_disposition=attached_pic:stream_tags="
+             "filename",
+             "-of", "compact=p=0", "/proc/self/fd/3"},
+            source, cancel, kLimit, 1, output.get(), std::chrono::seconds(2)
+        )) {
+      return {};
+    }
+    const auto bytes = luciole::readThumbnailFile(path, kLimit);
+    if (!bytes) {
+      return {};
+    }
+    // Rank covers: Matroska cover names first (landscape, then large), then the most pixels.
+    constexpr std::array<std::string_view, 4> kCoverNames{"small_cover", "cover", "small_cover_land", "cover_land"};
+    VideoProbe probe;
+    std::pair<std::size_t, std::int64_t> best{0, -1};
+    int attachedCount = 0;
+    bool sawFrameStream = false;
+    const std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    for (const auto lineRange : std::views::split(text, '\n')) {
+      const std::string_view line(lineRange.begin(), lineRange.end());
+      if (line.starts_with("duration=")) {
+        const auto duration = parseNumber<double>(line.substr(9));
+        if (duration && std::isfinite(*duration) && *duration > 0) {
+          probe.duration = duration;
+        }
+        continue;
+      }
+      std::optional<int> index;
+      std::int64_t width = 0;
+      std::int64_t height = 0;
+      bool attached = false;
+      std::size_t nameRank = 0;
+      std::string_view codec;
+      for (const auto fieldRange : std::views::split(line, '|')) {
+        const std::string_view field(fieldRange.begin(), fieldRange.end());
+        const auto equals = field.find('=');
+        const auto key = field.substr(0, equals);
+        const auto value = equals == std::string_view::npos ? std::string_view{} : field.substr(equals + 1);
+        if (key == "index") {
+          index = parseNumber<int>(value);
+        } else if (key == "codec_name") {
+          codec = value;
+        } else if (key == "width") {
+          width = parseNumber<std::int64_t>(value).value_or(0);
+        } else if (key == "height") {
+          height = parseNumber<std::int64_t>(value).value_or(0);
+        } else if (key == "disposition:attached_pic") {
+          attached = value == "1";
+        } else if (key == "tag:filename") {
+          const auto* const found = std::ranges::find(kCoverNames, value.substr(0, value.find('.')));
+          nameRank = found == kCoverNames.end() ? 0 : static_cast<std::size_t>(found - kCoverNames.begin()) + 1;
+        }
+      }
+      attachedCount += attached ? 1 : 0;
+      if (index && !attached && !sawFrameStream) {
+        sawFrameStream = true;
+        probe.av1 = codec == "av1";
+      }
+      const std::pair rank{nameRank, width * height};
+      if (attached && index && rank > best) {
+        best = rank;
+        probe.cover = index;
+        probe.coverPacket = attachedCount;
+      }
+    }
+    return probe;
+  }
+  // ffmpeg, and ffprobe with the stream selected, read a whole file looking for a second packet of an attached
+  // picture: minutes for large files on network storage. Demuxers queue attached pictures in stream order before any
+  // other packet, so an unselected ffprobe that stops after `packets` packets returns the cover from the header.
+  std::optional<LoadedImageFile> embeddedCover(
+      int source, int stream, int packets, int side, GCancellable* cancel, const std::filesystem::path& output,
+      std::chrono::steady_clock::time_point deadline
+  ) {
+    constexpr std::size_t kDumpLimit = 64U * 1024U * 1024U; // the hex dump takes about 4.4 bytes per cover byte
+    const auto budget = [&] {
+      return std::min(
+          std::chrono::milliseconds(2000),
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now())
+      );
+    };
+    const auto dumpPath = output.parent_path() / "cover-dump";
+    std::vector<std::uint8_t> bytes;
+    {
+      const luciole::Fd dump(::open(dumpPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+      if (!dump.valid()
+          || !luciole::runProviderProcess(
+              {"ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries",
+               "packet=stream_index,data", "-show_data", "-read_intervals", "%+#" + std::to_string(packets), "-of",
+               "default=nw=1", "/proc/self/fd/3"},
+              source, cancel, kDumpLimit, 1, dump.get(), budget()
+          )) {
+        return std::nullopt;
+      }
+      const auto dumped = luciole::readThumbnailFile(dumpPath, kDumpLimit);
+      if (!dumped) {
+        return std::nullopt;
+      }
+      const std::string_view text(reinterpret_cast<const char*>(dumped->data()), dumped->size());
+      bool inCover = false;
+      for (const auto lineRange : std::views::split(text, '\n')) {
+        const std::string_view line(lineRange.begin(), lineRange.end());
+        if (line.starts_with("stream_index=")) {
+          inCover = parseNumber<int>(line.substr(13)) == stream;
+          continue;
+        }
+        // Dump rows look like "00000000: 8950 4e47 ...  .PNG....": 16 bytes in a 39-column hex field.
+        if (!inCover || line.size() < 10 || line[8] != ':') {
+          continue;
+        }
+        const auto hex = line.substr(10, 39);
+        for (std::size_t i = 0; i + 2 <= hex.size();) {
+          if (hex[i] == ' ') {
+            ++i;
+            continue;
+          }
+          std::uint8_t value = 0;
+          if (std::from_chars(hex.data() + i, hex.data() + i + 2, value, 16).ec != std::errc{}) {
+            return std::nullopt;
+          }
+          bytes.push_back(value);
+          i += 2;
+        }
+      }
+    }
+    const auto coverPath = output.parent_path() / "cover";
+    if (bytes.empty()
+        || !g_file_set_contents(
+            coverPath.c_str(), reinterpret_cast<const char*>(bytes.data()), static_cast<gssize>(bytes.size()), nullptr
         )) {
       return std::nullopt;
     }
-    const auto bytes = luciole::readThumbnailFile(path, 4096);
-    if (!bytes || bytes->empty()) {
+    const luciole::Fd image(::open(coverPath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+    if (!image.valid()) {
       return std::nullopt;
     }
-    const auto* begin = reinterpret_cast<const char*>(bytes->data());
-    double duration = 0;
-    const auto parsed = std::from_chars(begin, begin + bytes->size(), duration);
-    return parsed.ec == std::errc{} && std::isfinite(duration) && duration > 0 ? std::optional(duration) : std::nullopt;
+    (void)::unlink(output.c_str());
+    if (!luciole::runProviderProcess(
+            {"ffmpeg",
+             "-nostdin",
+             "-v",
+             "error",
+             "-xerror",
+             "-threads",
+             "1",
+             "-filter_threads",
+             "1",
+             "-protocol_whitelist",
+             "file,pipe",
+             "-i",
+             "/proc/self/fd/3",
+             "-map",
+             "0:v:0",
+             "-frames:v",
+             "1",
+             "-threads",
+             "1",
+             "-vf",
+             "scale=" + std::to_string(side) + ':' + std::to_string(side) + ":force_original_aspect_ratio=decrease",
+             "-y",
+             output.native()},
+            image.get(), cancel, 8U * 1024U * 1024U, 0, -1, budget()
+        )) {
+      return std::nullopt;
+    }
+    const auto png = luciole::readThumbnailFile(output, 8U * 1024U * 1024U);
+    auto cover = png ? luciole::readThumbnailPng(*png, side)
+                     : std::expected<luciole::ThumbnailPng, std::string>(std::unexpected("no cover output"));
+    return cover ? std::optional(std::move(cover->image)) : std::nullopt;
   }
   bool darkFrame(const LoadedImageFile& image) {
     std::size_t dark = 0;
@@ -108,7 +281,18 @@ namespace {
       int source, int side, GCancellable* cancel, const std::filesystem::path& output, luciole::ThumbnailPurpose purpose
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
-    const auto duration = videoDuration(source, output.parent_path(), cancel);
+    const auto probe = probeVideo(source, output.parent_path(), cancel);
+    // An embedded cover (attached picture, e.g. yt-dlp --embed-thumbnail) is the file's intended preview, so prefer
+    // it to decoded frames. Files without a usable cover fall through to the frame loop.
+    if (probe.cover) {
+      if (auto cover = embeddedCover(source, *probe.cover, probe.coverPacket, side, cancel, output, deadline)) {
+        // Browsing thumbnails decorate covers like sampled frames, so every video in a folder looks alike.
+        return purpose == luciole::ThumbnailPurpose::Thumbnail
+            ? videoFilmstrip(std::move(*cover), side, cancel, output.parent_path(), deadline)
+            : std::move(*cover);
+      }
+    }
+    const auto& duration = probe.duration;
     const std::vector<double> positions =
         duration && *duration >= 1 ? std::vector{*duration * 0.1, *duration / 3, 0.0} : std::vector{0.0};
     std::optional<LoadedImageFile> dark;
@@ -129,8 +313,11 @@ namespace {
                                          "1",        "-protocol_whitelist",
                                          "file,pipe"};
       // Decode only keyframes: an accurate seek decodes every frame since the previous keyframe, which dominates
-      // generation time for long GOPs.
-      arguments.insert(arguments.end(), {"-skip_frame:v", "nokey"});
+      // generation time for long GOPs. Not for AV1: dav1d drops every frame of open-GOP encodes (forward keyframes,
+      // common in SVT-AV1 releases), so the attempt reads the whole file and yields nothing.
+      if (!probe.av1) {
+        arguments.insert(arguments.end(), {"-skip_frame:v", "nokey"});
+      }
       if (position > 0) {
         arguments.insert(arguments.end(), {"-noaccurate_seek", "-ss", std::to_string(position)});
       }

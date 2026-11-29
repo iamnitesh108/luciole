@@ -16,7 +16,13 @@ Select one item and press `Space`. Press `Space` or `Escape` to close it.
 
 In the quick preview, `Left` and `Right` step one item. `Up` and `Down` step one list item or one grid row.
 
-Images, video stills, the first PDF page and embedded audio artwork depend on installed thumbnailers. Video previews are still images, not playback. See [optional features](installation.md#optional-features).
+Images, video stills or embedded video covers, the first PDF page and embedded audio artwork depend on available decoders and helpers. Video previews are still images, not playback. See [optional features](installation.md#optional-features).
+
+## Use custom thumbnailers
+
+Luciole reads the same `.thumbnailer` entries as GNOME Files. Put a user entry in `$XDG_DATA_HOME/thumbnailers` (normally `~/.local/share/thumbnailers`) or install a system entry in a `thumbnailers` directory on `$XDG_DATA_DIRS`. Register the file's MIME type with your system and restart Luciole after adding or changing an entry.
+
+Luciole reuses valid shared thumbnails first, then tries its built-in providers and any matching installed helper. Installed helpers need Bubblewrap and must write a PNG. Inside the sandbox they can read the source file and runtime files and write to a private output directory. If you change the command and want to regenerate a thumbnail Luciole already made, use **Settings → Thumbnails → Clear Cache**.
 
 ## Preview text and desktop entries
 
@@ -47,6 +53,8 @@ The other facts and permission controls describe the link itself, and a folder l
 ## Change permissions and ownership
 
 Properties edits permissions and ownership on local files. With several items selected, changes apply to all of them. Recursive changes are explicit: selecting a folder never changes its contents by itself.
+
+Enable **Include Folder Contents**, choose separate file and folder changes, then click **Apply** to start a recursive job. **Details…** shows the per-item results in the same-sized dialog, with a scrolling list above the summary and buttons. **Back** returns to the editor; **Copy Report** copies the results.
 
 **Advanced Permissions** opens the POSIX ACL editor on supported local filesystems. Luciole reports changes the system refuses or does not support instead of claiming success.
 

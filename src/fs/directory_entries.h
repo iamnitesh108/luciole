@@ -156,6 +156,9 @@ namespace luciole {
     std::string names;
     std::vector<Item> items;
     std::unordered_map<std::size_t, std::string> displayNames;
+    // Filename-only artwork prepared by the listing worker. Indices share sources without enlarging Item.
+    std::vector<std::uint32_t> iconIndices;
+    std::vector<SharedFileIcon> icons;
     // Never a link's target; see DirectoryEntries::withDirectoryLinks.
     EntryBrief brief(std::size_t index) const;
   };

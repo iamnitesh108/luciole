@@ -314,7 +314,11 @@ namespace {
       fail(error);
     }
   }
-  void copy(const Tree& tree, const Location& target, const CancelToken& token, std::atomic<std::uint64_t>& bytes) {
+  // `observers` hears about each entry name as it starts and each verified regular file as it finishes.
+  void copy(
+      const Tree& tree, const Location& target, const CancelToken& token, std::atomic<std::uint64_t>& bytes,
+      const transfer::Work* observers = nullptr
+  ) {
     check(token);
     destinationName(*target.parent(), *target.basename());
     if (!trustsListing(tree.source)) {
@@ -323,10 +327,15 @@ namespace {
     if (folder(tree.captured.get())) {
       mkdir(target, token);
       for (const auto& child : tree.children) {
-        copy(child, target.child(*child.source.basename()), token, bytes);
+        copy(child, target.child(*child.source.basename()), token, bytes, observers);
       }
       copyFolderAttributes(tree.captured.get(), target, token);
     } else {
+      if (observers && observers->nameObserver) {
+        if (const auto base = tree.source.basename()) {
+          observers->nameObserver(*base);
+        }
+      }
       GError* error = nullptr;
       std::pair<std::atomic<std::uint64_t>*, goffset> progress{&bytes, 0};
       if (!g_file_copy(
@@ -347,6 +356,9 @@ namespace {
           || (g_file_info_get_file_type(written.get()) == G_FILE_TYPE_REGULAR
               && g_file_info_get_size(written.get()) != g_file_info_get_size(tree.captured.get()))) {
         throwFileError(FileErrorKind::Changed, "The provider did not report a complete copy.");
+      }
+      if (observers && observers->fileObserver && g_file_info_get_file_type(written.get()) == G_FILE_TYPE_REGULAR) {
+        observers->fileObserver();
       }
     }
   }
@@ -375,6 +387,48 @@ namespace {
     }
     erase(location, token);
   }
+  // Where an item is built before its final name appears. Providers stage in a private sibling folder and publish by
+  // moving out of it. Phones cannot all move between folders, so there the staged item and a replaced one are hidden
+  // siblings that publish by renaming in place, which every phone supports.
+  struct Staging {
+    Location item, previous;
+    std::optional<Location> folder;
+
+    static Staging create(const Location& parent, const CancelToken& token) {
+      const luciole::GString uuid(g_uuid_string_random());
+      const std::string id(uuid.get());
+      if (transferDeviceDestination(parent)) {
+        return {parent.child(".luciole-transfer-" + id), parent.child(".luciole-previous-" + id), std::nullopt};
+      }
+      auto folder = parent.child(".luciole-transfer-" + id);
+      mkdir(folder, token);
+      return {folder.child("item"), folder.child("previous"), std::move(folder)};
+    }
+    // Gives `from` the location `to` in the same folder.
+    void place(const Location& from, const Location& to, const CancelToken& token) const {
+      if (folder) {
+        rename(from, to, token);
+        return;
+      }
+      GError* error = nullptr;
+      const GioPtr<GFile> renamed(
+          g_file_set_display_name(gioFile(from).get(), to.basename()->c_str(), gioCancellable(token), &error)
+      );
+      if (!renamed) {
+        fail(error);
+      }
+    }
+    // Where leftover data can be inspected: the private folder, or the hidden sibling itself.
+    const Location& holder(const Location& part) const { return folder ? *folder : part; }
+    void discard() const {
+      if (folder) {
+        cleanup(*folder);
+        return;
+      }
+      cleanup(item);
+      cleanup(previous);
+    }
+  };
   struct Node {
     Location source, parent;
     TransferResult result;
@@ -520,7 +574,7 @@ struct luciole::ProviderTransfer::State {
     try {
       std::size_t count = 0;
       auto tree = capture(node.source, work.token, count, 0, listedFacts(node.source, node.captured.get()));
-      copy(tree, node.parent.child(stage.name()).child("item"), work.token, work.bytes);
+      copy(tree, node.parent.child(stage.name()).child("item"), work.token, work.bytes, &work);
       validate(tree, work.token);
       const auto validateDestination = [&] {
         unchanged(parentInfo, info(node.parent, work.token, false, node.parent.isAdmin()).get(), false);
@@ -597,8 +651,10 @@ struct luciole::ProviderTransfer::State {
     }
   }
 
-  std::optional<Tree>
-  stageItem(const Node& node, const Location& item, const CancelToken& token, std::atomic<std::uint64_t>& bytes) const {
+  std::optional<Tree> stageItem(
+      const Node& node, const Location& item, const CancelToken& token, std::atomic<std::uint64_t>& bytes,
+      const transfer::Work* observers = nullptr
+  ) const {
     if (actionFor(node) == TransferAction::Link) {
       const auto path = transferLinkTarget(node.source, node.parent);
       if (!path) {
@@ -613,7 +669,7 @@ struct luciole::ProviderTransfer::State {
     }
     std::size_t count = 0;
     auto tree = capture(node.source, token, count, 0, listedFacts(node.source, node.captured.get()));
-    copy(tree, item, token, bytes);
+    copy(tree, item, token, bytes, observers);
     validate(tree, token);
     return tree;
   }
@@ -990,7 +1046,8 @@ struct luciole::ProviderTransfer::State {
       }
       Fd nativeParent;
       transfer::Writeback::Volume* volume = nullptr;
-      if (const auto path = node.parent.nativePath()) {
+      // A phone's path is GVfs's stand-in folder, not a local disk to sync.
+      if (const auto path = transferDeviceDestination(node.parent) ? std::nullopt : node.parent.nativePath()) {
         nativeParent = checkedFd(::open(path->c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
         volume = &writeback.observe(
             nativeParent.get(), statFd(nativeParent.get()).st_dev, action == TransferAction::Move || existing
@@ -1006,15 +1063,13 @@ struct luciole::ProviderTransfer::State {
           }
         }
       };
-      // A private sibling stages the entire item before its final name becomes visible.
-      const luciole::GString uuid(g_uuid_string_random());
-      const auto stage = node.parent.child(std::string(".luciole-transfer-") + uuid.get());
-      mkdir(stage, token);
+      // The entire item is staged out of sight before its final name becomes visible.
+      const auto stage = Staging::create(node.parent, token);
       bool retain = false;
       std::shared_ptr<const ProviderCopyEffect> remoteProof;
       try {
-        const auto item = stage.child("item"), backup = stage.child("previous");
-        auto tree = stageItem(node, item, token, bytes);
+        const auto &item = stage.item, &backup = stage.previous;
+        auto tree = stageItem(node, item, token, bytes, nativeCopies);
         remoteProof = prepareHistory(node, target, item, static_cast<bool>(existing), token);
         auto operation = operationHistory ? operationHistory->prepareProvider(node.source, target, item) : nullptr;
         validateParent();
@@ -1024,20 +1079,21 @@ struct luciole::ProviderTransfer::State {
             validateParent();
           }
           unchanged(existing.get(), info(target, token).get());
-          rename(target, backup, token);
+          stage.place(target, backup, token);
         }
         try {
-          rename(item, target, token);
+          stage.place(item, target, token);
         } catch (...) {
           if (existing) {
             try {
-              rename(backup, target, CancelToken{});
+              stage.place(backup, target, CancelToken{});
             } catch (...) {
               retain = true;
               node.published = true;
               node.result.destination = backup;
               throwFileError(
-                  FileErrorKind::Other, "Publication failed; the previous destination remains in " + stage.uri()
+                  FileErrorKind::Other,
+                  "Publication failed; the previous destination remains in " + stage.holder(backup).uri()
               );
             }
           }
@@ -1072,7 +1128,7 @@ struct luciole::ProviderTransfer::State {
               retain = true;
               throwFileError(
                   error.error().kind,
-                  error.error().message + " Replacement data remains for inspection at " + stage.uri()
+                  error.error().message + " Replacement data remains for inspection at " + stage.holder(backup).uri()
               );
             }
           }
@@ -1084,7 +1140,7 @@ struct luciole::ProviderTransfer::State {
             : action == TransferAction::Link                 ? TransferOutcome::Linked
                                                              : TransferOutcome::Copied;
         node.result.error.reset();
-        cleanup(stage);
+        stage.discard();
         if (volume && (action == TransferAction::Move || existing)) {
           writeback.markDirty(*volume, node.result);
         }
@@ -1096,13 +1152,15 @@ struct luciole::ProviderTransfer::State {
         // After publication the stage holds the only copy of a replaced destination.
         if (!retain && node.published && existing) {
           retain = true;
-          error.message += " The previous destination remains in " + stage.uri();
+          error.message += " The previous destination remains in " + stage.holder(stage.previous).uri();
         }
         if (!retain) {
           try {
-            cleanup(stage);
+            stage.discard();
           } catch (...) {
-            throwFileError(FileErrorKind::Other, error.message + " Staging data remains in " + stage.uri());
+            throwFileError(
+                FileErrorKind::Other, error.message + " Staging data remains in " + stage.holder(stage.item).uri()
+            );
           }
         }
         throw FileErrorException(error);
@@ -1139,7 +1197,8 @@ std::size_t luciole::ProviderTransfer::retryable() const {
 }
 std::vector<luciole::TransferResult> luciole::ProviderTransfer::run(
     const CancelToken& token, std::atomic<std::uint64_t>& bytes, std::atomic<std::size_t>& completed,
-    const Choose& choose, transfer::Work* nativeCopies, bool captureRemoteHistory
+    const Choose& choose, transfer::Work* nativeCopies, bool captureRemoteHistory,
+    const std::function<void(std::span<const Location>)>& measure
 ) {
   auto& state = *m_state;
   state.operationHistory = nativeCopies ? nativeCopies->operationHistory : nullptr;
@@ -1182,8 +1241,54 @@ std::vector<luciole::TransferResult> luciole::ProviderTransfer::run(
   }
   std::vector<TransferResult> results;
   results.reserve(state.roots.size());
-  std::set<std::string> seen;
-  for (auto& node : state.roots) {
+  // Classify support and duplicate/nested URI coverage once so measurement and execution share the same root set.
+  std::vector<bool> supported(state.roots.size(), false);
+  std::vector<bool> covered(state.roots.size(), false);
+  bool allSupported = true;
+  if (!retry && state.request.sources.size() <= 4096) {
+    for (std::size_t i = 0; i < state.roots.size(); ++i) {
+      supported[i] = transferSupported(state.roots[i]->source, state.roots[i]->parent);
+      allSupported &= supported[i];
+    }
+    std::set<std::string> seen;
+    for (std::size_t i = 0; i < state.roots.size(); ++i) {
+      if (token.cancelled()) {
+        break;
+      }
+      if (!supported[i]) {
+        continue;
+      }
+      const auto& node = state.roots[i];
+      covered[i] = !seen.insert(node->source.uri()).second;
+      if (!covered[i] && state.request.action != TransferAction::Link) {
+        for (std::size_t j = 0; j < state.roots.size(); ++j) {
+          if (j != i && supported[j] && transferLocationInside(node->source, state.roots[j]->source)) {
+            covered[i] = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (measure) {
+    std::vector<Location> uncovered;
+    const bool measurable = !retry
+        && state.request.action != TransferAction::Link
+        && state.request.sources.size() <= 4096
+        && !token.cancelled()
+        && allSupported;
+    if (measurable) {
+      uncovered.reserve(state.roots.size());
+      for (std::size_t i = 0; i < state.roots.size(); ++i) {
+        if (!covered[i]) {
+          uncovered.push_back(state.roots[i]->source);
+        }
+      }
+    }
+    measure(uncovered);
+  }
+  for (std::size_t i = 0; i < state.roots.size(); ++i) {
+    auto& node = state.roots[i];
     if (retry && retries(*node) == 0) {
       completed.fetch_add(1);
       continue;
@@ -1203,21 +1308,14 @@ std::vector<luciole::TransferResult> luciole::ProviderTransfer::run(
       if (state.request.action == TransferAction::Link && !transferLinkTarget(node->source, node->parent)) {
         throwFileError(FileErrorKind::Unsupported, "Symbolic links require the same local or SFTP server namespace.");
       }
-      bool covered = false;
-      if (!retry) {
-        covered = !seen.insert(node->source.uri()).second;
-        for (const auto& other : state.roots) {
-          if (state.request.action != TransferAction::Link
-              && other.get() != node.get()
-              && transferLocationInside(node->source, other->source)) {
-            covered = true;
-            break;
-          }
-        }
-      }
-      if (covered) {
+      if (covered[i]) {
         node->result.outcome = TransferOutcome::Skipped;
       } else {
+        if (nativeCopies && nativeCopies->nameObserver) {
+          if (const auto base = node->source.basename()) {
+            nativeCopies->nameObserver(*base);
+          }
+        }
         state.execute(*node, token, bytes, choose, nativeCopies, writeback, retry);
       }
     } catch (...) {

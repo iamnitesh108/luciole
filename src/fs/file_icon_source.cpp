@@ -77,6 +77,11 @@ const luciole::SharedFileIcon& luciole::localFolderIcon() {
   return icon;
 }
 
+const luciole::SharedFileIcon& luciole::localFileIcon() {
+  static const auto icon = contentTypeIcon("application/octet-stream", G_FILE_TYPE_REGULAR);
+  return icon;
+}
+
 luciole::SharedFileIcon luciole::FileIconPool::get(GFileInfo* info, const Location& folder) {
   const auto location = [&] { return folder.child(g_file_info_get_name(info)); };
   GIcon* icon = g_file_info_get_icon(info);

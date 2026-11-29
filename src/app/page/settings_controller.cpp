@@ -3,7 +3,9 @@
 #include "app/page/active_popup.h"
 #include "app/page/dialog_dropdown.h"
 #include "app/page/page_context.h"
+#include "config/keybinds.h"
 #include "config/view_preference_writer.h"
+#include "core/input/key_modifiers.h"
 #include "platform/desktop_integration.h"
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
@@ -108,6 +110,23 @@ bool SettingsController::key(const KeyboardEvent& event) {
   if (event.pressed && luciole::shortcutMatches(luciole::BrowserAction::Settings, event.sym, event.modifiers)) {
     m_page.dismissPopup();
     return true;
+  }
+  // Ctrl+F, or typing anywhere but a text field, goes to the search field.
+  if (event.pressed && !event.preedit) {
+    auto& dispatcher = m_page.popupDispatcher();
+    auto* focused = dispatcher.focusedArea();
+    const bool typing = (focused == nullptr || focused->textInputClient() == nullptr)
+        && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0
+        && event.utf32 > 0x20U
+        && event.utf32 != 0x7FU;
+    if (typing || luciole::keybindMatches(luciole::KeybindCommand::Search, event.sym, event.modifiers)) {
+      dispatcher.setFocus(m_view->searchArea());
+      if (typing) {
+        dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+      }
+      m_page.popupSurface()->requestLayout();
+      return true;
+    }
   }
   return false;
 }

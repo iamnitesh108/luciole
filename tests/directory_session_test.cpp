@@ -879,6 +879,14 @@ namespace {
     fixture.write("Straße.txt", "Unicode");
     fixture.write("picture", std::string("\x89PNG\r\n\x1a\n", 8) + std::string(64, '\0'));
     fixture.write(".hidden", "file10.txt\n");
+    const std::vector<std::string> iconFiles{"movie.mp4",        "second.mp4", "film.mkv",     "uppercase.MP4",
+                                             "Straße-動画.webm", "photo.png",  "document.pdf", "bundle.tar.gz",
+                                             "launcher.desktop", raw + ".MKV"};
+    for (const auto& name : iconFiles) {
+      fixture.write(name);
+    }
+    fs::create_symlink("movie.mp4", fixture.path / "link.mp4");
+    TEST_CHECK(::mkfifo((fixture.path / "pipe.mp4").c_str(), 0600) == 0);
     fs::create_directory(fixture.path / "folder");
     fs::create_symlink("missing", fixture.path / "broken");
     fs::create_directory_symlink("folder", fixture.path / "folder-link");
@@ -888,7 +896,7 @@ namespace {
     ready(pump, session);
     pump.until([&] { return linksToDirectory(session, "folder-link"); });
     const auto initial = session.snapshot().entries;
-    TEST_CHECK(initial.isCatalogue() && initial.size() == 1407);
+    TEST_CHECK(initial.isCatalogue() && initial.size() == 1407 + iconFiles.size() + 2);
     const auto find = [&](const std::string& name) {
       for (std::size_t i = 0; i < initial.size(); ++i) {
         if (initial.brief(i).name == name) {
@@ -910,8 +918,21 @@ namespace {
     for (std::size_t i = 0; i < initial.size(); ++i) {
       TEST_CHECK(!initial.known(i));
     }
+    for (const auto& name : iconFiles) {
+      const auto& placeholder = initial[find(name)];
+      const auto expected = gioIcon(fixture.location().child(name));
+      TEST_CHECK(placeholder.icon && placeholder.icon->names == expected.names);
+      TEST_CHECK(placeholder.icon->filePath.empty() && placeholder.icon->desktopFile.empty());
+      TEST_CHECK(placeholder.metadataPending && placeholder.queriedDetails == 0);
+      TEST_CHECK(!placeholder.contentType && !placeholder.size && !placeholder.identity() && !placeholder.access.read);
+    }
+    TEST_CHECK(initial[find("movie.mp4")].icon == initial[find("second.mp4")].icon);
+    TEST_CHECK(initial[find("link.mp4")].icon == luciole::localLinkIcon());
+    TEST_CHECK(initial[find("pipe.mp4")].icon == luciole::localFileIcon());
     const auto& pending = initial[pictureIndex];
     TEST_CHECK(pending.metadataPending && !pending.size && !pending.identity());
+    TEST_CHECK(pending.icon && pending.icon->names == luciole::localFileIcon()->names);
+    const auto pendingIcon = pending.icon;
     // Requests made while a monitor rescan runs are dropped; like the view, ask again on every pass.
     pump.until([&] {
       for (const auto index : {rawIndex, hiddenIndex, pictureIndex, brokenIndex, folderLinkIndex}) {
@@ -933,6 +954,10 @@ namespace {
     );
     const auto icon = picture.icon;
     TEST_CHECK(icon != nullptr);
+    TEST_CHECK(icon->names != pendingIcon->names && pending.icon == pendingIcon);
+    TEST_CHECK(rich.withoutFacts()[find("movie.mp4")].icon == initial[find("movie.mp4")].icon);
+    const auto pendingProjection = luciole::DirectoryEntries::project({initial}, {{0, find("movie.mp4")}});
+    TEST_CHECK(pendingProjection.front().icon == initial[find("movie.mp4")].icon);
     // Real GIO is authoritative for visible facts, including content sniffing and true identities.
     const auto file = luciole::gioFile(picture.location());
     const luciole::GioPtr<GFileInfo> info(

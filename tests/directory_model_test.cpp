@@ -259,7 +259,8 @@ namespace {
     const auto listed = data.entries;
     TEST_CHECK(listed[0].icon == luciole::localFolderIcon());
     TEST_CHECK(listed[1].icon == luciole::localLinkIcon() && listed[2].icon == luciole::localLinkIcon());
-    for (const auto index : {0U, 1U, 2U}) {
+    TEST_CHECK(listed[3].icon == luciole::localFileIcon());
+    for (const auto index : {0U, 1U, 2U, 3U}) {
       const auto& pending = listed[index];
       TEST_CHECK(pending.metadataPending && !listed.known(index) && pending.queriedDetails == 0);
       TEST_CHECK(!pending.size && !pending.identity() && !pending.access.read && !pending.access.write);

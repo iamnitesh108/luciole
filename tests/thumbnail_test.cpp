@@ -208,6 +208,64 @@ namespace {
     TEST_CHECK(!luciole::readThumbnailPng(sharedPng(std::move(oversized), PNG_TEXT_COMPRESSION_zTXt), 128));
   }
 
+  void testInstalledThumbnailer(const Fixture& fixture) {
+    constexpr auto mime = "application/x-luciole-thumbnail-test";
+    const auto directory = fixture.root / "data" / "thumbnailers";
+    fs::create_directories(directory);
+    const auto definition = fixture.root / "custom.thumbnailer";
+    std::ofstream(definition) << "[Thumbnailer Entry]\n"
+                                 "TryExec=sh\n"
+                                 "Exec=sh -c 'test \"$1\" = file:///input/source.custom && "
+                                 "test \"$2\" = 128 && test \"$3\" = %m && cp %i %o' thumb %u %s %m\n"
+                                 "MimeType=application/x-luciole-thumbnail-test;\n";
+    fs::create_symlink(definition, directory / "custom.thumbnailer");
+    const auto path = fixture.root / "with spaces and % characters.custom";
+    write(path, sharedPng({.image = picture(1920, 960), .text = {}}, PNG_TEXT_COMPRESSION_NONE));
+    Pump pump;
+    auto entry = source(path, pump);
+    entry.contentType = mime;
+    luciole::ThumbnailStore store;
+    luciole::ThumbnailPng foreign{
+        .image = picture(),
+        .text = {
+            {"Thumb::URI", entry.location().uri()},
+            {"Thumb::MTime", std::to_string(*entry.modifiedSeconds)},
+            {"Software", "another file manager"}
+        }
+    };
+    const auto cache = store.root() / "normal" / luciole::ThumbnailStore::filename(entry.location().uri());
+    fs::create_directories(cache.parent_path());
+    write(cache, sharedPng(foreign, PNG_TEXT_COMPRESSION_NONE));
+    {
+      luciole::ThumbnailService service;
+      const auto asset = service.request(entry, 128);
+      pump.until([&] { return asset && asset->ready; });
+      TEST_CHECK(asset->pixels && asset->pixels->rgba == foreign.image.rgba);
+    }
+    fs::remove(cache);
+    const luciole::GString sandbox(g_find_program_in_path("bwrap"));
+    const luciole::GString shell(g_find_program_in_path("sh"));
+    const GioPtr<GSubprocess> probe(
+        sandbox && shell ? g_subprocess_new(
+                               G_SUBPROCESS_FLAGS_STDERR_SILENCE, nullptr, sandbox.get(), "--unshare-all", "--ro-bind",
+                               "/", "/", "--", shell.get(), "-c", "exit 0", nullptr
+                           )
+                         : nullptr
+    );
+    if (probe && g_subprocess_wait_check(probe.get(), nullptr, nullptr)) {
+      luciole::ThumbnailService service;
+      const auto asset = service.request(entry, 128);
+      pump.until([&] { return asset && asset->ready; });
+      TEST_CHECK(asset->pixels && asset->pixels->width == 128 && asset->pixels->height == 64);
+      pump.until([&] {
+        return store.read(entry.location().uri(), 128, *entry.modifiedSeconds, entry.size).has_value();
+      });
+    } else {
+      std::println("skipping installed thumbnailer execution: Bubblewrap isolation unavailable");
+    }
+    fs::remove_all(directory);
+  }
+
   void testCodecs() {
     const GioPtr<GCancellable> cancel(g_cancellable_new());
     const auto original = picture();
@@ -528,6 +586,11 @@ namespace {
     store.write(make(second, "source-two"), 128, budget, cancel.get());
     const auto two = store.root() / "normal" / luciole::ThumbnailStore::filename(second);
     TEST_CHECK(!fs::exists(one) && fs::exists(two) && fs::file_size(two) <= budget);
+    // Same budget again: the size estimate must still trigger a rescan and prune when the write would exceed it.
+    const auto third = luciole::Location::fromPath("/tmp/cache-three.png").uri();
+    store.write(make(third, "source-three"), 128, budget, cancel.get());
+    const auto three = store.root() / "normal" / luciole::ThumbnailStore::filename(third);
+    TEST_CHECK(!fs::exists(two) && fs::exists(three));
     TEST_CHECK(store.clear().empty());
   }
   void command(const std::vector<std::string>& args) {
@@ -594,6 +657,11 @@ namespace {
         {"ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=192x96:d=0.12", "-c:v", "mjpeg",
          "-threads", "1", intraVideo.native()}
     );
+    const auto largeCover = fixture.root / "large-cover.png";
+    command(
+        {"ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=lime:s=64x32", "-frames:v", "1",
+         largeCover.native()}
+    );
     const auto coveredVideo = fixture.root / "covered.mp4";
     command(
         {"ffmpeg",
@@ -603,22 +671,55 @@ namespace {
          "-i",
          pngPath.native(),
          "-i",
+         largeCover.native(),
+         "-i",
          longGop.native(),
          "-map",
          "0:v",
          "-map",
          "1:v",
+         "-map",
+         "2:v",
          "-c:v:0",
          "png",
          "-disposition:v:0",
          "attached_pic",
          "-c:v:1",
-         "copy",
+         "png",
          "-disposition:v:1",
+         "attached_pic",
+         "-c:v:2",
+         "copy",
+         "-disposition:v:2",
          "default",
          "-threads",
          "1",
          coveredVideo.native()}
+    );
+    // mkvmerge-style attachments: the conventional small_cover name outranks a larger unnamed picture.
+    const auto namedCoverVideo = fixture.root / "covered.mkv";
+    command(
+        {"ffmpeg",
+         "-nostdin",
+         "-v",
+         "error",
+         "-i",
+         longGop.native(),
+         "-attach",
+         largeCover.native(),
+         "-metadata:s:t:0",
+         "mimetype=image/png",
+         "-metadata:s:t:0",
+         "filename=poster.png",
+         "-attach",
+         pngPath.native(),
+         "-metadata:s:t:1",
+         "mimetype=image/png",
+         "-metadata:s:t:1",
+         "filename=small_cover.png",
+         "-c",
+         "copy",
+         namedCoverVideo.native()}
     );
     const auto audio = fixture.root / "artwork.mp3";
     command(
@@ -768,7 +869,10 @@ namespace {
     still = render(intraVideo, "video/x-msvideo");
     TEST_CHECK(still && still->width == 128 && still->height == 64 && still->rgba[2] > 220);
     still = render(coveredVideo, "video/mp4");
-    TEST_CHECK(still && still->width == 128 && still->height == 64 && still->rgba[2] > 220 && still->rgba[0] < 30);
+    // Unnamed covers: the largest wins over the first one and over the blue video frame.
+    TEST_CHECK(still && still->width == 128 && still->height == 64 && still->rgba[1] > 200 && still->rgba[0] < 60);
+    still = render(namedCoverVideo, "video/x-matroska");
+    TEST_CHECK(still && still->width == 128 && still->height == 64 && still->rgba[0] > 200 && still->rgba[1] < 100);
     still = render(document, "application/pdf");
     TEST_CHECK(still && still->width == 128 && still->height == 64 && still->rgba.front() > 220);
     still = render(audio, "audio/mpeg");
@@ -1348,6 +1452,7 @@ int main(int argc, char** argv) {
       return 0;
     }
     testSharedCacheInterop(fixture);
+    testInstalledThumbnailer(fixture);
     testCodecs();
     testRasterFormats();
     testWorkerTransport();

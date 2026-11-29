@@ -22,6 +22,7 @@ namespace luciole {
     ActivationMode activationMode = ActivationMode::DoubleClick;
     TypingMode typingMode = TypingMode::Search;
     DropAction dropAction = DropAction::Menu;
+    bool alwaysShowFullPath = false;
     bool singleClickLocationEdit = false;
     bool confirmPermanentDeletion = true;
     bool confirmDriveRemoval = true;
@@ -102,6 +103,7 @@ namespace luciole {
     ActivationMode,
     TypingMode,
     DropAction,
+    AlwaysShowFullPath,
     SingleClickLocationEdit,
     ConfirmPermanentDeletion,
     ConfirmDriveRemoval,
@@ -216,6 +218,7 @@ namespace luciole {
     static constexpr PreferenceKey<luciole::ActivationMode> ActivationMode{Id::ActivationMode};
     static constexpr PreferenceKey<luciole::TypingMode> TypingMode{Id::TypingMode};
     static constexpr PreferenceKey<luciole::DropAction> DropAction{Id::DropAction};
+    static constexpr PreferenceKey<bool> AlwaysShowFullPath{Id::AlwaysShowFullPath};
     static constexpr PreferenceKey<bool> SingleClickLocationEdit{Id::SingleClickLocationEdit};
     static constexpr PreferenceKey<bool> ConfirmPermanentDeletion{Id::ConfirmPermanentDeletion};
     static constexpr PreferenceKey<bool> ConfirmDriveRemoval{Id::ConfirmDriveRemoval};
