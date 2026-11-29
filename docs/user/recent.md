@@ -4,7 +4,7 @@ See the files you used last, in any application, and get back to them.
 
 ## Open Recent
 
-Choose **Recent** under **Home** in Places, or enter `recent:///`. Files appear newest first, each with the folder it lives in. Sort it like any folder. A sort you pick there lasts while the window is open, or is remembered with [per-folder views](views.md#remember-a-view-per-folder), and never changes the sort of other folders.
+Choose **Recent** under **Home** in Places, or enter `recent:///`. Files appear newest first, each with the folder it lives in. Sort it like any folder. A sort you pick there lasts while the tab is open, or is remembered with [per-folder views](views.md#remember-a-view-per-folder), and never changes the sort of other folders.
 
 The list is the one GTK applications and file dialogs share, so files opened elsewhere appear too. It needs the system's GVfs service; without it, Recent is not shown.
 
