@@ -2307,32 +2307,30 @@ void BrowserPage::changeSort(luciole::SortOptions options) {
   if (options == browser().model().sort()) {
     return;
   }
-  const auto& folder = browser().model().snapshot().location;
-  if (m_folderView.saveSort(options)) {
-    dispatcher().setFocus(m_list->focusArea());
-    return;
-  }
-  if (folder && folder->isRecent()) {
-    // Re-sorting Recent leaves the default for folders alone.
-    const auto before = browser().model().sort();
-    m_browser.setRecentSort(options);
-    for (const auto& column : m_miller.columns()) {
-      column->browser->setRecentSort(options);
-    }
-    if (browser().model().sort() != before) {
-      sortChanged();
-    }
-  } else {
-    applySort(options);
-    if (choosing()) {
-      m_preferences.submit({
-          {luciole::BrowserPreference::ChooserSortBy, options.field},
-          {luciole::BrowserPreference::ChooserSortDescending, options.descending},
-          {luciole::BrowserPreference::ChooserDirectoriesFirst, options.directoriesFirst},
-          {luciole::BrowserPreference::ChooserHiddenLast, options.hiddenLast},
-      });
+  if (!m_folderView.saveSort(options)) {
+    const auto& folder = browser().model().snapshot().location;
+    if (folder && folder->isRecent()) {
+      // Re-sorting Recent leaves the default for folders alone.
+      const auto before = browser().model().sort();
+      m_browser.setRecentSort(options);
+      for (const auto& column : m_miller.columns()) {
+        column->browser->setRecentSort(options);
+      }
+      if (browser().model().sort() != before) {
+        sortChanged();
+      }
     } else {
-      m_preferences.saveSort(options);
+      applySort(options);
+      if (choosing()) {
+        m_preferences.submit({
+            {luciole::BrowserPreference::ChooserSortBy, options.field},
+            {luciole::BrowserPreference::ChooserSortDescending, options.descending},
+            {luciole::BrowserPreference::ChooserDirectoriesFirst, options.directoriesFirst},
+            {luciole::BrowserPreference::ChooserHiddenLast, options.hiddenLast},
+        });
+      } else {
+        m_preferences.saveSort(options);
+      }
     }
   }
   dispatcher().setFocus(m_list->focusArea());
