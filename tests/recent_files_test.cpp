@@ -51,7 +51,7 @@ namespace {
     TEST_CHECK(g_bookmark_file_has_application(list.get(), a, "Luciole", nullptr));
     TEST_CHECK(modified(list.get(), a) == 1700000000);
     // Other applications' entries stay; using a file again updates it in place.
-    text = luciole::editRecentList(**text, {{Edit::Kind::Use, b, ""}, {Edit::Kind::Use, a, "text/plain"}}, 1700000100);
+    text = luciole::editRecentList(*text, {{Edit::Kind::Use, b, ""}, {Edit::Kind::Use, a, "text/plain"}}, 1700000100);
     list = parse(**text);
     TEST_CHECK(g_bookmark_file_get_size(list.get()) == 2 && mimeOf(list.get(), b) == "application/octet-stream");
     TEST_CHECK(modified(list.get(), a) == 1700000100);
