@@ -18,7 +18,7 @@
 #include "fs/directory_entries.h"
 #include "fs/drive_monitor.h"
 #include "fs/file_metadata.h"
-#include "fs/gio_interop.h"
+#include "fs/location.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/animation_manager.h"
 #include "ui/browser/action_shortcuts.h"

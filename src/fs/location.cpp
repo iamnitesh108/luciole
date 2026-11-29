@@ -96,6 +96,16 @@ bool luciole::Location::isTrash() const { return trashUri(m_uri); }
 bool luciole::Location::isRecent() const { return g_ascii_strncasecmp(m_uri.c_str(), "recent:", 7) == 0; }
 bool luciole::Location::isNative() const { return g_file_is_native(gioFile(*this).get()) != FALSE; }
 
+bool luciole::uriSchemeSupported(const char* scheme) {
+  const auto* schemes = g_vfs_get_supported_uri_schemes(g_vfs_get_default());
+  for (const auto* current = schemes; current && *current; ++current) {
+    if (g_ascii_strcasecmp(*current, scheme) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool luciole::Location::isAdmin() const {
   if (!m_uri.starts_with("admin:///")) {
     return false;

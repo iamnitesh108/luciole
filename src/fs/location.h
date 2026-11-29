@@ -50,4 +50,7 @@ namespace luciole {
     explicit Location(std::string uri);
     std::string m_uri;
   };
+
+  // Whether this session's GIO backends serve URIs of `scheme`, such as "recent".
+  bool uriSchemeSupported(const char* scheme);
 } // namespace luciole
