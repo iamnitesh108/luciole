@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <print>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -67,6 +68,8 @@ namespace {
     TEST_CHECK(result.phase == FolderTotalsPhase::Complete && !result.partial());
     TEST_CHECK(result.bytes == 1048576 + 3 + 3 + 5 + 10 + 7 + 1);
     TEST_CHECK(result.files == 4 && result.folders == 1 && result.links == 3 && result.other == 1);
+    // Trees with millions of items must total exactly, not stop at a fixed item count.
+    TEST_CHECK(luciole::FolderTotalsLimits{}.items == std::numeric_limits<std::size_t>::max());
     const auto limited = walk({source}, {.items = 3, .depth = 128});
     TEST_CHECK(limited.limited && limited.partial());
     TEST_CHECK(limited.files + limited.folders + limited.links + limited.other == 2);
@@ -167,6 +170,15 @@ namespace {
     const int finished = changes;
     drain();
     TEST_CHECK(changes == finished); // No idle progress timer.
+    // The item limit set before a start caps that walk; lifting it counts the whole folder again.
+    service.setItemLimit(2);
+    TEST_CHECK(service.start(superseded));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().limited && service.snapshot().partial() && service.snapshot().files < 3);
+    service.setItemLimit(std::numeric_limits<std::size_t>::max());
+    TEST_CHECK(service.start(superseded));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().files == 3 && !service.snapshot().partial());
     TEST_CHECK(service.start(targets));
     service.cancel();
     TEST_CHECK(service.snapshot().cancelRequested);

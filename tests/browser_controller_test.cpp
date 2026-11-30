@@ -1038,6 +1038,17 @@ namespace {
     browser.requestFolderSize(sizedId);
     pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
     TEST_CHECK(browser.folderSize(sizedId)->bytes == 10);
+    // A new limit drops cached sizes; the next walk stops at it and is marked partial.
+    browser.setFolderSizeLimit(1);
+    TEST_CHECK(!browser.folderSize(sizedId));
+    browser.requestFolderSize(sizedId);
+    pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
+    TEST_CHECK(browser.folderSize(sizedId)->partial());
+    TEST_CHECK(luciole::entryFolderSizeText(*browser.folderSize(sizedId)).starts_with("≥"));
+    browser.setFolderSizeLimit(luciole::folderSizeItemLimit(0));
+    browser.requestFolderSize(sizedId);
+    pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
+    TEST_CHECK(!browser.folderSize(sizedId)->partial() && browser.folderSize(sizedId)->bytes == 10);
     // Navigation retires ids and drops their sizes.
     browser.open(Location::fromPath((fixture.path / "child").native()));
     pump.ready(browser);

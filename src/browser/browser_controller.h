@@ -111,6 +111,8 @@ namespace luciole {
 
     // Folder sizes for the list view's bound rows: lazily walked, cached per entry, invalidated on publication.
     void requestFolderSize(EntryId id);
+    // Drops cached sizes and running walks so visible rows count again under the new limit.
+    void setFolderSizeLimit(std::size_t items);
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
     // Drops queued walks and stops running ones; cached sizes stay.
     void cancelFolderSizes();
@@ -173,6 +175,7 @@ namespace luciole {
     std::array<FolderSizeSlot, 2> m_folderSizeSlots;
     std::vector<EntryId> m_folderSizeQueue;
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
+    std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;

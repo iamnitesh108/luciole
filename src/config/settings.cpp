@@ -443,6 +443,11 @@ namespace {
       describe(P::RememberRecent, "remember_recent", [](S& s) -> auto& { return s.rememberRecent; }),
       describe(P::ExpandableFolders, "expandable_folders", [](S& s) -> auto& { return s.expandableFolders; }),
       describe(P::CalculateFolderSizes, "calculate_folder_sizes", [](S& s) -> auto& { return s.calculateFolderSizes; }),
+      describe(
+          P::FolderSizeLimit, "folder_size_limit", [](S& s) -> auto& { return s.folderSizeLimit; },
+          {[](int value) { return std::ranges::contains(luciole::kFolderSizeLimits, value); },
+           "expected 0 or 10000, 100000, 1000000, or 10000000"}
+      ),
       describe(P::ShowPreview, "show_preview", [](S& s) -> auto& { return s.showPreview; }),
       describe(P::ChooserShowPreview, "chooser_show_preview", [](S& s) -> auto& { return s.chooserShowPreview; }),
       describe(

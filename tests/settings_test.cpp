@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <print>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -706,6 +707,31 @@ namespace {
       const auto saved = luciole::loadSettings(fixture.paths());
       TEST_CHECK(saved && (saved->browser.*field) == 48);
     }
+  }
+
+  void testFolderSizeLimit() {
+    Fixture fixture;
+    fixture.write("config.toml", "");
+    const auto defaults = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(defaults && defaults->browser.folderSizeLimit == 1000000);
+    for (const int limit : luciole::kFolderSizeLimits) {
+      fixture.write("config.toml", "[browser]\nfolder_size_limit = " + std::to_string(limit) + "\n");
+      const auto loaded = luciole::loadSettings(fixture.paths());
+      TEST_CHECK(loaded && loaded->browser.folderSizeLimit == limit);
+    }
+    for (const auto* value : {"-1", "1", "500000", "1000000.0", "true", "'0'"}) {
+      fixture.write("config.toml", std::string("[browser]\nfolder_size_limit = ") + value + "\n");
+      TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
+    }
+    fixture.write("config.toml", "");
+    luciole::ConfigService config(fixture.paths());
+    TEST_CHECK(config.reload());
+    const std::array unlimited{luciole::OverrideEdit{luciole::BrowserPreference::FolderSizeLimit, 0}};
+    TEST_CHECK(config.saveOverrides(unlimited) == luciole::AtomicWriteState::Durable);
+    const auto saved = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(saved && saved->browser.folderSizeLimit == 0);
+    TEST_CHECK(luciole::folderSizeItemLimit(0) == std::numeric_limits<std::size_t>::max());
+    TEST_CHECK(luciole::folderSizeItemLimit(10000) == 10000);
   }
 
   void testSidebarWidth() {
@@ -1899,6 +1925,7 @@ int main() {
     testBrowserDefaults();
     testGridIconSize();
     testRowIconSizes();
+    testFolderSizeLimit();
     testSidebarWidth();
     testSidebarVisibility();
     testNetworkVisibility();

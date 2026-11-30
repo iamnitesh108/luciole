@@ -36,6 +36,8 @@ namespace luciole {
     void setChangedCallback(std::function<void()> changed);
     void setNetworkFilesystemCheck(NetworkFilesystemCheck check);
     void setSameDeviceOnly(bool enabled);
+    // Items counted before the total is marked limited; applies from the next start.
+    void setItemLimit(std::size_t items);
 
   private:
     struct State;
