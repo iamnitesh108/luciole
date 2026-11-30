@@ -210,7 +210,8 @@ namespace {
            .depth = kMaxDepth,
            .deadline =
                isNetwork ? std::optional(probeStart + std::max(budget, std::chrono::milliseconds(0))) : std::nullopt,
-           .linkBytes = false}
+           .linkBytes = false,
+           .parallel = !isNetwork}
       );
       const auto measured = fromWalk(walked, regularFilesOnly);
       estimate.bytes = measured.bytes;

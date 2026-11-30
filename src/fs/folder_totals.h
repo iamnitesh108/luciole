@@ -18,7 +18,8 @@ namespace luciole {
     }
   };
   // Read-only native traversal started by the preview pane, the Properties dialog and the list view's bound rows.
-  // One worker per instance, bounded progress delivery, no link following or content reads.
+  // One walk per instance, bounded progress delivery, no link following or content reads. A large tree is listed
+  // on up to one thread per physical core.
   // An injected network-filesystem check refuses the whole start before any traversal.
   // A new start supersedes a running traversal; the superseded result never publishes.
   class FolderTotalsService {

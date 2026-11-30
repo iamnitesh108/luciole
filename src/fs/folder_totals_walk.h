@@ -15,6 +15,8 @@ namespace luciole {
     std::optional<std::chrono::steady_clock::time_point> deadline = std::nullopt;
     // Adds link target lengths to `bytes`, as du does.
     bool linkBytes = true;
+    // Lists a large local tree on several threads; a network mount keeps one so the server sees no burst.
+    bool parallel = true;
   };
   // Worker entry point. Progress is a bounded value, never a retained per-item result list.
   FolderTotalsSnapshot walkFolderTotals(
