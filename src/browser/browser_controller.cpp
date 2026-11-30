@@ -305,9 +305,7 @@ bool luciole::BrowserController::openTypedText(
           return;
         }
         open(*parent);
-        if (revealFile) {
-          revealFile(target);
-        }
+        revealFile(target);
       }
   );
   return true;
