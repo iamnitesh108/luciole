@@ -6,7 +6,7 @@ Move between folders with the location bar, history, search and the keyboard.
 
 By default, the location bar shows clickable folder breadcrumbs. Double-click a breadcrumb or unused space, or press `Ctrl+L`, to edit the path. While you type a folder name, the rest of the first matching folder is filled in and selected: keep typing to narrow it, `Backspace` removes it, and `Tab`, `Right`, `End` or `Enter` accept it. `Escape` removes the suggestion; press it again to stop editing. `Tab` accepts a path completion when one is available.
 
-Enter or paste the path of a file to open its folder with that file selected. This also works in the file picker.
+Type or paste the path of a file and press `Enter` to open its folder with that file selected. This also works in the file picker.
 
 Home and its descendants use Home as the breadcrumb root. You can still navigate above it.
 
