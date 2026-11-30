@@ -94,6 +94,7 @@ luciole::BrowserController::~BrowserController() {
   m_lifetime.reset();
   m_mount.reset();
   m_duplicateToken.cancel();
+  m_typedTextToken.cancel();
   cancelSearchTimeout();
   m_activation->resolved = {};
   m_activation->token.cancel();
@@ -115,6 +116,7 @@ void luciole::BrowserController::advanceContext() {
   m_restoreBulkMetadata = false;
   cancelSearchTimeout();
   m_contextSerial = ++nextContext;
+  m_typedTextToken.cancel();
   m_activation->token.cancel();
   m_activation->token = CancelToken{};
 }
@@ -254,20 +256,61 @@ void luciole::BrowserController::open(const Location& location) {
   loadVisit();
 }
 
-bool luciole::BrowserController::openText(const std::string& text) {
+std::optional<luciole::Location> luciole::BrowserController::resolveText(const std::string& text) {
   if (text.empty()) {
     showMessage(i18n::tr("browser.browser-controller.enter-path-or-uri"));
-    return false;
+    return std::nullopt;
   }
   try {
     const auto base = m_model.snapshot().location ? *m_model.snapshot().location
                                                   : Location::fromPath(std::filesystem::current_path().native());
-    open(resolveLocationText(text, base));
-    return true;
+    return resolveLocationText(text, base);
   } catch (const std::exception& error) {
     showMessage(error.what());
+    return std::nullopt;
+  }
+}
+
+bool luciole::BrowserController::openText(const std::string& text) {
+  const auto location = resolveText(text);
+  if (!location) {
     return false;
   }
+  open(*location);
+  return true;
+}
+
+bool luciole::BrowserController::openTypedText(
+    const std::string& text, std::function<void(const Location&)> revealFile
+) {
+  const auto location = resolveText(text);
+  if (!location) {
+    return false;
+  }
+  m_typedTextToken.cancel();
+  m_typedTextToken = CancelToken{};
+  const auto token = m_typedTextToken;
+  const std::weak_ptr<int> lifetime = m_lifetime;
+  // Anything but a file, including a missing path, opens as before so the folder load reports it.
+  queryFileType(
+      *location, token,
+      [this, lifetime, token, target = *location,
+       revealFile = std::move(revealFile)](std::expected<FileType, FileError> type) {
+        if (lifetime.expired() || token.cancelled()) {
+          return;
+        }
+        const auto parent = target.parent();
+        if (!type || (*type != FileType::Regular && *type != FileType::Special) || !parent) {
+          open(target);
+          return;
+        }
+        open(*parent);
+        if (revealFile) {
+          revealFile(target);
+        }
+      }
+  );
+  return true;
 }
 
 void luciole::BrowserController::home() { (void)openText("~"); }

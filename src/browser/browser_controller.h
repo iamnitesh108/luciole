@@ -42,6 +42,9 @@ namespace luciole {
     // Keeps the current folder while a device unlocks. Navigation cancels the pending request.
     void openDrive(DriveMonitor& drives, const std::string& key, std::function<void(std::string)> done);
     bool openText(const std::string& text);
+    // Like openText, but a path to a file opens its folder and then passes the file to `revealFile`. The type check
+    // runs in the background; a newer typed location or any navigation before it finishes drops it.
+    bool openTypedText(const std::string& text, std::function<void(const Location&)> revealFile);
     void setCaptureViewport(std::function<BrowseViewport()> callback);
     void setViewDefaults(ViewMode mode, int iconSize);
     // The view mode of folders without their own; the current folder keeps its own mode if it has one.
@@ -135,6 +138,7 @@ namespace luciole {
     void notify() const;
     void publish(DirectorySnapshot snapshot);
     void showMessage(std::string message);
+    std::optional<Location> resolveText(const std::string& text);
     void cancelSearchTimeout();
     void scheduleSearch();
     void startSearch();
@@ -160,6 +164,7 @@ namespace luciole {
     bool m_updatingMetadata = false;
     bool m_restoreBulkMetadata = false;
     CancelToken m_duplicateToken;
+    CancelToken m_typedTextToken;
     bool m_duplicateFactsPending = false;
     struct PendingMetadata {
       std::uint64_t context;

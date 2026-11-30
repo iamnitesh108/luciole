@@ -80,7 +80,9 @@ std::unique_ptr<Flex> LocationBarController::buildLocationArea() {
            .onChange = [this](const std::string& text) { requestCompletions(text); },
            .onSubmit =
                [this](const std::string& text) {
-                 m_locationInvalid = !m_page.browser().openText(text);
+                 m_locationInvalid = !m_page.browser().openTypedText(text, [this](const luciole::Location& file) {
+                   m_page.revealOnReload({file});
+                 });
                  if (!m_locationInvalid) {
                    endLocationEdit(true);
                  }

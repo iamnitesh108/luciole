@@ -362,6 +362,39 @@ namespace {
     browser.refresh();
     pump.ready(browser);
   }
+  void testTypedFilePaths() {
+    Fixture fixture;
+    Pump pump;
+    BrowserController browser({}, false);
+    const auto root = Location::fromPath(fixture.path.native());
+    const auto child = Location::fromPath((fixture.path / "child").native());
+    browser.open(root);
+    pump.ready(browser);
+    std::vector<Location> revealed;
+    const auto reveal = [&](const Location& file) { revealed.push_back(file); };
+    TEST_CHECK(browser.openTypedText((fixture.path / "child" / "inside").native(), reveal));
+    pump.until([&] { return !revealed.empty(); });
+    pump.ready(browser);
+    TEST_CHECK(browser.model().snapshot().location == child);
+    TEST_CHECK(revealed == std::vector{Location::fromPath((fixture.path / "child" / "inside").native())});
+    TEST_CHECK(browser.canBack());
+    revealed.clear();
+    TEST_CHECK(browser.openTypedText("../folder-link", reveal));
+    pump.until([&] {
+      return browser.model().snapshot().location == Location::fromPath((fixture.path / "folder-link").native());
+    });
+    pump.ready(browser);
+    TEST_CHECK(revealed.empty());
+    TEST_CHECK(browser.openTypedText((fixture.path / "missing").native(), reveal));
+    pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Error; });
+    TEST_CHECK(revealed.empty());
+    TEST_CHECK(!browser.openTypedText("sftp://invalid%zz", reveal) && !browser.message().empty());
+    TEST_CHECK(browser.openTypedText((fixture.path / "file").native(), reveal));
+    browser.open(child);
+    pump.ready(browser);
+    pump.drainFor(30ms);
+    TEST_CHECK(revealed.empty() && browser.model().snapshot().location == child);
+  }
   void testRecursiveSearch() {
     Fixture fixture;
     Fixture outside;
@@ -1077,6 +1110,7 @@ int main() {
     testDuplicatedTabs();
     testNavigation();
     testFailureAndLiveUpdates();
+    testTypedFilePaths();
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();
