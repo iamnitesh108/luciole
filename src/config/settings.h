@@ -36,6 +36,7 @@ namespace luciole {
     bool showHidden = false;
     bool showBackups = true;
     bool alwaysShowTabBar = true;
+    bool centerTabs = false;
     bool alwaysShowStatusBar = false;
     bool compactMenus = true;
     bool contextMenuIcons = true;
@@ -67,6 +68,7 @@ namespace luciole {
     bool rememberRecent = true;
     bool expandableFolders = false;
     bool calculateFolderSizes = true;
+    int folderSizeLimit = kDefaultFolderSizeLimit; // 0 counts every item.
     bool showPreview = true;
     // File picker windows keep their own preview visibility and layout.
     bool chooserShowPreview = false;
@@ -117,6 +119,7 @@ namespace luciole {
     ShowHidden,
     ShowBackups,
     AlwaysShowTabBar,
+    CenterTabs,
     AlwaysShowStatusBar,
     CompactMenus,
     ContextMenuIcons,
@@ -149,6 +152,7 @@ namespace luciole {
     ShowTypeCaption,
     ShowModifiedCaption,
     ShowEmblems,
+    SelectionGutters,
     SidebarWidth,
     ShowSidebar,
     SidebarTree,
@@ -158,6 +162,7 @@ namespace luciole {
     RememberRecent,
     ExpandableFolders,
     CalculateFolderSizes,
+    FolderSizeLimit,
     ShowPreview,
     ChooserShowPreview,
     ChooserStartFolder,
@@ -234,6 +239,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowHidden{Id::ShowHidden};
     static constexpr PreferenceKey<bool> ShowBackups{Id::ShowBackups};
     static constexpr PreferenceKey<bool> AlwaysShowTabBar{Id::AlwaysShowTabBar};
+    static constexpr PreferenceKey<bool> CenterTabs{Id::CenterTabs};
     static constexpr PreferenceKey<bool> AlwaysShowStatusBar{Id::AlwaysShowStatusBar};
     static constexpr PreferenceKey<bool> CompactMenus{Id::CompactMenus};
     static constexpr PreferenceKey<bool> ContextMenuIcons{Id::ContextMenuIcons};
@@ -266,6 +272,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowTypeCaption{Id::ShowTypeCaption};
     static constexpr PreferenceKey<bool> ShowModifiedCaption{Id::ShowModifiedCaption};
     static constexpr PreferenceKey<bool> ShowEmblems{Id::ShowEmblems};
+    static constexpr PreferenceKey<bool> SelectionGutters{Id::SelectionGutters};
     static constexpr PreferenceKey<int> SidebarWidth{Id::SidebarWidth};
     static constexpr PreferenceKey<bool> ShowSidebar{Id::ShowSidebar};
     static constexpr PreferenceKey<bool> SidebarTree{Id::SidebarTree};
@@ -275,6 +282,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> RememberRecent{Id::RememberRecent};
     static constexpr PreferenceKey<bool> ExpandableFolders{Id::ExpandableFolders};
     static constexpr PreferenceKey<bool> CalculateFolderSizes{Id::CalculateFolderSizes};
+    static constexpr PreferenceKey<int> FolderSizeLimit{Id::FolderSizeLimit};
     static constexpr PreferenceKey<bool> ShowPreview{Id::ShowPreview};
     static constexpr PreferenceKey<bool> ChooserShowPreview{Id::ChooserShowPreview};
     static constexpr PreferenceKey<luciole::ChooserStartFolder> ChooserStartFolder{Id::ChooserStartFolder};

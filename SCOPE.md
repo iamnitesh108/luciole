@@ -4,9 +4,6 @@ Luciole is a native Wayland file manager built to stay smooth: quick to start, f
 
 Read the project [ethos](https://noctalia.dev/ethos) for the values behind these lines, and [CONTRIBUTING.md](CONTRIBUTING.md) for the technical principles they follow from.
 
-> [!NOTE]
-> **Localization is not open for contributions yet.** It was deliberately kept for late in development: user-facing strings change constantly, and translating them early would mean redoing the work over and over. The maintainers are building the translation system themselves, and translation contributions will open once it lands. That will be announced here.
-
 ## In scope
 
 - Bugs, crashes, regressions, and slowness in anything Luciole already does.

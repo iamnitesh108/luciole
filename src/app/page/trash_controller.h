@@ -1,5 +1,6 @@
 #pragma once
 
+#include "browser/job_routing.h"
 #include "fs/directory_session.h"
 
 #include <memory>
@@ -19,10 +20,15 @@ public:
   explicit TrashController(PageContext& page);
 
   void trashItems(const std::vector<luciole::DirectoryEntry>& targets);
+  // Moves arbitrary native locations to Trash without requiring browser-model selection identity (e.g. Disk Usage).
+  // Returns the started job's id, or nullopt if validation failed or the job could not start.
+  std::optional<luciole::JobId> trashLocations(std::vector<luciole::Location> sources);
   void restore(const std::vector<luciole::DirectoryEntry>& targets);
-  void deleteItems(const std::vector<luciole::DirectoryEntry>& targets);
-  // Empties Trash, or permanently deletes `selection`, after the user confirms.
-  void openEmptyTrash(std::optional<std::vector<luciole::DirectoryEntry>> selection = std::nullopt);
+  // Permanently deletes `targets` (directly or after confirmation). Returns the started job's id when created.
+  std::optional<luciole::JobId> deleteItems(const std::vector<luciole::DirectoryEntry>& targets);
+  // Empties Trash, or permanently deletes `selection`, after the user confirms. Returns the prepared job's id.
+  std::optional<luciole::JobId>
+  openEmptyTrash(std::optional<std::vector<luciole::DirectoryEntry>> selection = std::nullopt);
   // With no focused control, Enter cancels the confirmation. Left/Right move focus between its buttons.
   bool key(const KeyboardEvent& event);
   // Owned job changes: sync the confirmation dialog, or report a finished job.

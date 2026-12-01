@@ -4,6 +4,7 @@
 #include "operations/archive_sevenzip.h"
 #include "operations/archive_support.h"
 #include "operations/archive_xz_input.h"
+#include "operations/creation_stage.h"
 
 #include <algorithm>
 #include <archive.h>
@@ -654,8 +655,9 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
   if (reader.original != contents->stamp) {
     throwFileError(FileErrorKind::Changed, i18n::tr("operations.archive-reader.archive-changed-before-extraction"));
   }
-  const auto destinationName = open ? "member" : destinationParts(destination).second;
-  Stage stage;
+  const auto [destinationParent, destinationName] =
+      open ? std::pair<std::string, std::string>{"", "member"} : destinationParts(destination);
+  Stage stage(destinationParent);
   const auto containerPath = fs::path(stage.path) / "payload";
   if (::mkdir(containerPath.c_str(), 0700) != 0) {
     systemError(i18n::tr("operations.archive-reader.could-not-prepare-archive-staging"));
@@ -720,10 +722,13 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
     throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-hard-link-chain-is-too"));
   };
   std::set<std::string> bodies;
+  std::map<std::string, std::size_t> bodyUses;
   for (const auto& path : wanted) {
     const auto& entry = contents->entries[entries.at(path)];
     if (entry.kind == ArchiveEntryKind::File || entry.kind == ArchiveEntryKind::Hardlink) {
-      bodies.insert(body(path));
+      const auto target = body(path);
+      bodies.insert(target);
+      ++bodyUses[target];
     }
   }
   const auto dataSize = [&](const std::string& path) {
@@ -744,7 +749,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
   }
   requireSpace(data.get(), stagingBytes);
   if (!open) {
-    const auto parent = opened(::open(destinationParts(destination).first.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+    const auto parent = opened(::open(destinationParent.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
     auto destinationBytes = stagingBytes;
     if (statFd(parent.get()).st_dev != statFd(data.get()).st_dev) {
       // Cross-filesystem copies may expand holes and copy hard-link aliases independently.
@@ -824,9 +829,29 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
         systemError(i18n::tr("operations.archive-reader.could-not-set-folder-permissions"));
       }
     } else if (entry.kind == ArchiveEntryKind::File || entry.kind == ArchiveEntryKind::Hardlink) {
-      const auto id = std::to_string(entries.at(body(path)));
-      if (::linkat(data.get(), id.c_str(), parent.get(), entry.name.c_str(), 0) != 0) {
-        systemError(i18n::tr("operations.archive-reader.could-not-publish-extracted-file"));
+      const auto target = body(path);
+      const auto id = std::to_string(entries.at(target));
+      if (--bodyUses.at(target) == 0) {
+        // The last alias can take ownership of the body without requiring filesystem hard-link support.
+        if (::renameat(data.get(), id.c_str(), parent.get(), entry.name.c_str()) != 0) {
+          systemError(i18n::tr("operations.archive-reader.could-not-publish-extracted-file"));
+        }
+      } else if (::linkat(data.get(), id.c_str(), parent.get(), entry.name.c_str(), 0) != 0) {
+        if (errno != EPERM && errno != EOPNOTSUPP && errno != ENOSYS && errno != EMLINK) {
+          systemError(i18n::tr("operations.archive-reader.could-not-publish-extracted-file"));
+        }
+        // Filesystems such as FAT represent archived hard-link aliases as independent files.
+        requireSpace(parent.get(), bodySizes.at(target));
+        const auto input = opened(::openat(data.get(), id.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+        auto output = opened(
+            ::openat(parent.get(), entry.name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)
+        );
+        copyCreationData(input.get(), output.get(), bodySizes.at(target), work.cancel);
+        work.check();
+        publish(target, output.get());
+        if (output.close() != 0) {
+          systemError(i18n::tr("operations.archive-reader.could-not-close-extracted-data"));
+        }
       }
     }
   }

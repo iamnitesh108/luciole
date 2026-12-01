@@ -1213,7 +1213,7 @@ namespace {
     TEST_CHECK(!trash.enabled && trash.reasonKey == "browser.action-registry.not-available-while-choosing-files");
     TEST_CHECK(R::state(A::Open, context, request).enabled);
     TEST_CHECK(R::state(A::SelectAll, context, request).enabled);
-    TEST_CHECK(luciole::chooserAction(A::CopyUri) && !luciole::chooserAction(A::Miller));
+    TEST_CHECK(luciole::chooserAction(A::CopyUri) && luciole::chooserAction(A::Miller));
     context.singleSelection = true;
     const auto all = R::state(A::SelectAll, context, request);
     TEST_CHECK(!all.enabled && all.reasonKey == "browser.action-registry.only-one-item-can-be-chosen");
@@ -1406,6 +1406,25 @@ namespace {
     TEST_CHECK(!adapter.itemTooltip(0).empty());
   }
 
+  void testDiskUsageAction() {
+    auto checkFolder = [](const luciole::Location& loc, bool expected) {
+      luciole::DirectoryModel model;
+      auto snap = snapshot();
+      snap.location = loc;
+      model.applySnapshot(snap);
+      const luciole::ActionContext ctx{.model = model, .context = 1, .query = {}, .pinned = {}};
+      const auto req = luciole::ActionRegistry::capture(ctx);
+      TEST_CHECK(luciole::ActionRegistry::state(luciole::BrowserAction::DiskUsage, ctx, req).enabled == expected);
+    };
+    checkFolder(luciole::Location::fromPath("/tmp"), true);
+    checkFolder(luciole::Location::trash(), false);
+    checkFolder(luciole::Location::recent(), false);
+    checkFolder(luciole::Location::network(), false);
+
+    TEST_CHECK(!luciole::chooserAction(luciole::BrowserAction::DiskUsage));
+    TEST_CHECK(!luciole::recentAction(luciole::BrowserAction::DiskUsage));
+  }
+
 } // namespace
 int main() {
   try {
@@ -1437,6 +1456,7 @@ int main() {
     testChooserGate();
     testTypeahead();
     testInlineRenameHelpers();
+    testDiskUsageAction();
     std::println("browser action checks passed");
   } catch (const std::exception& error) {
     std::println(stderr, "browser action test: {}", error.what());

@@ -125,6 +125,72 @@ namespace {
   void wait(luciole::ArchiveService& service, Pump& pump) {
     pump.until([&] { return !service.busy(); });
   }
+  void testExtractionStorage(const Fixture& fixture, Pump& pump) {
+    const auto source = fixture.root / "storage.zip";
+    const auto parent = fixture.root / "outputs";
+    const auto destination = parent / "extracted";
+    fs::create_directory(parent);
+    makeArchive(source, {{"folder/payload", "destination filesystem bytes", ""}}, ARCHIVE_FORMAT_ZIP);
+    const auto original = read(source);
+    const auto unavailableTmp = fixture.root / "not-a-folder";
+    write(unavailableTmp, "temporary path canary");
+    TEST_CHECK(::setenv("TMPDIR", unavailableTmp.c_str(), 1) == 0);
+    luciole::archive_work::Progress progress;
+    const luciole::CancelToken cancel;
+    auto prepared =
+        luciole::archive_work::extract(location(source), location(destination), {}, {}, false, {}, cancel, progress);
+    const fs::path stage(prepared.stage);
+    TEST_CHECK(stage.parent_path() == parent && stage.filename().native().starts_with('.'));
+    struct stat mode{};
+    TEST_CHECK(::stat(stage.c_str(), &mode) == 0 && (mode.st_mode & 0777) == 0700);
+    TEST_CHECK(read(fs::path(*prepared.output->nativePath()) / "folder/payload") == "destination filesystem bytes");
+    TEST_CHECK(!fs::exists(destination) && fs::is_empty(fixture.root / "tmp"));
+    TEST_CHECK(!luciole::archive_work::cleanup({prepared.stage}) && fs::is_empty(parent));
+
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extract(location(source), location(destination)));
+    wait(service, pump);
+    TEST_CHECK(!service.error() && read(destination / "folder/payload") == "destination filesystem bytes");
+    TEST_CHECK(std::distance(fs::directory_iterator(parent), fs::directory_iterator{}) == 1);
+    TEST_CHECK(service.inspect(location(source)));
+    wait(service, pump);
+    TEST_CHECK(!service.error() && service.openMember("folder/payload"));
+    wait(service, pump);
+    TEST_CHECK(service.error() && !service.takeOpenedMember());
+    TEST_CHECK(read(unavailableTmp) == "temporary path canary" && read(source) == original);
+    TEST_CHECK(::setenv("TMPDIR", (fixture.root / "tmp").c_str(), 1) == 0);
+    TEST_CHECK(service.openMember("folder/payload"));
+    wait(service, pump);
+    const auto member = service.takeOpenedMember();
+    TEST_CHECK(!service.error() && member);
+    const auto relative = fs::path(*member->location.nativePath()).lexically_relative(fixture.root / "tmp");
+    TEST_CHECK(!relative.empty() && *relative.begin() != "..");
+    TEST_CHECK(read(*member->location.nativePath()) == "destination filesystem bytes");
+    service.shutdown();
+    wait(service, pump);
+    TEST_CHECK(fs::is_empty(fixture.root / "tmp"));
+
+    // A prepared destination-side stage must be removed after cancellation, skipping or owner destruction.
+    for (unsigned action = 0; action < 3; ++action) {
+      auto owner = std::make_unique<luciole::ArchiveService>();
+      TEST_CHECK(owner->extract(location(source), location(destination)));
+      pump.until([&] { return owner->conflict().has_value() || !owner->busy(); });
+      TEST_CHECK(owner->conflict());
+      TEST_CHECK(std::distance(fs::directory_iterator(parent), fs::directory_iterator{}) == 2);
+      if (action == 0) {
+        owner->cancel();
+        wait(*owner, pump);
+      } else if (action == 1) {
+        TEST_CHECK(owner->resolve(owner->conflict()->id, luciole::TransferConflictChoice::Skip));
+        wait(*owner, pump);
+      } else {
+        owner.reset();
+        pump.until([&] { return std::distance(fs::directory_iterator(parent), fs::directory_iterator{}) == 1; });
+      }
+      TEST_CHECK(std::distance(fs::directory_iterator(parent), fs::directory_iterator{}) == 1);
+      TEST_CHECK(read(destination / "folder/payload") == "destination filesystem bytes" && read(source) == original);
+    }
+  }
   void testSearchOnlyAncestors() {
     // Run in a separate process so root CI can exercise actual read-permission denial.
     if (::geteuid() == 0) {
@@ -166,6 +232,24 @@ namespace {
     TEST_CHECK(read(archive) == original);
     TEST_CHECK(::setenv("TMPDIR", ordinaryTmp.c_str(), 1) == 0);
     TEST_CHECK(::chmod(users.c_str(), 0700) == 0);
+  }
+  void testDestinationFilesystem(const fs::path& parent) {
+    Fixture fixture;
+    Pump pump;
+    const auto source = fixture.root / "filesystem.tar";
+    tar(source, {{"folder/payload", "filesystem payload bytes", ""}, {"alias", "", "folder/payload"}});
+    const auto original = read(source);
+    TEST_CHECK(fs::is_empty(parent));
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extract(location(source), location(parent / "output")));
+    wait(service, pump);
+    if (service.error()) {
+      throw std::runtime_error(service.error()->message);
+    }
+    TEST_CHECK(read(parent / "output/folder/payload") == "filesystem payload bytes");
+    TEST_CHECK(read(parent / "output/alias") == "filesystem payload bytes");
+    TEST_CHECK(read(source) == original && fs::is_empty(fixture.root / "tmp"));
+    TEST_CHECK(std::distance(fs::directory_iterator(parent), fs::directory_iterator{}) == 1);
   }
   void testRoundTrips(const Fixture& fixture, Pump& pump) {
     const auto src = fixture.root / "source";
@@ -2800,6 +2884,11 @@ esac
 } // namespace
 int main(int argc, char** argv) {
   try {
+    if (argc == 3 && std::string_view(argv[1]) == "--destination-filesystem") {
+      testDestinationFilesystem(argv[2]);
+      std::println("archive destination filesystem checks passed");
+      return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--batch-extraction") {
       Fixture fixture;
       Pump pump;
@@ -2854,6 +2943,7 @@ int main(int argc, char** argv) {
     }
     Fixture fixture;
     Pump pump;
+    testExtractionStorage(fixture, pump);
     testLiteralSourceLinks(fixture, pump);
     testRarProviders(fixture, pump);
     testRarStoredChunks(fixture, pump);

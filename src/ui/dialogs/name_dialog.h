@@ -17,7 +17,7 @@ public:
       float width, const std::string& title, const std::string& glyph, const std::string& value, std::string hint,
       std::function<std::optional<std::string>(const std::string&)> validate, std::function<void(std::string)> submit,
       std::function<void()> cancel, std::string action = i18n::tr("common.rename"),
-      std::string busyAction = i18n::tr("common.renaming")
+      std::string busyAction = i18n::tr("common.renaming"), const std::string& location = {}
   );
   Input* input() const { return m_input; }
   void setSaving(bool saving);

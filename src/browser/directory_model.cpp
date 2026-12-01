@@ -244,6 +244,14 @@ void luciole::DirectoryModel::setMetadataRequestedCallback(
 ) {
   m_requestMetadata = std::move(callback);
 }
+void luciole::DirectoryModel::setFolderSizeLookup(FolderSizeLookup lookup) { m_folderSizes = std::move(lookup); }
+void luciole::DirectoryModel::folderSizesChanged() {
+  if (m_sort.field != SortField::Size || !m_folderSizes) {
+    return;
+  }
+  rebuildProjection();
+  notify();
+}
 std::optional<luciole::Location> luciole::DirectoryModel::location(EntryId id) const {
   const auto source = sourceOf(id);
   return source ? std::optional(m_snapshot.entries.location(*source)) : std::nullopt;
@@ -282,6 +290,17 @@ std::string_view luciole::DirectoryModel::typeLabel(EntryId id) const {
   return *m_presentations[*source].typeLabel;
 }
 
+std::optional<std::uint64_t> luciole::DirectoryModel::sortNumber(EntryId id, const DirectoryEntry* known) const {
+  if (!known) {
+    return std::nullopt;
+  }
+  // A folder's own size is one directory record, alike for nearly every folder; what it holds is its total.
+  if (m_sort.field == SortField::Size && m_folderSizes && known->type == FileType::Directory && !known->symlink) {
+    return m_folderSizes(id);
+  }
+  return entrySortNumber(*known, m_sort.field);
+}
+
 bool luciole::DirectoryModel::less(
     const SortItem& leftItem, const SortItem& rightItem, std::vector<std::string>& tieUris
 ) const {
@@ -305,8 +324,8 @@ bool luciole::DirectoryModel::less(
       return m_sort.descending ? *first > *second : *first < *second;
     }
   } else if (m_sort.field != SortField::Name) {
-    const auto first = leftItem.entry ? entrySortNumber(*leftItem.entry, m_sort.field) : std::nullopt;
-    const auto second = rightItem.entry ? entrySortNumber(*rightItem.entry, m_sort.field) : std::nullopt;
+    const auto& first = leftItem.number;
+    const auto& second = rightItem.number;
     // Unknown metadata stays last in both directions; zero is a real value.
     if (first.has_value() != second.has_value()) {
       return first.has_value();
@@ -417,7 +436,9 @@ void luciole::DirectoryModel::rebuildProjection(bool resort) {
   m_rowBySource.assign(m_snapshot.entries.size(), kNoRow);
   if (resort) {
     prepareSortKeys();
-    // Sorting reads presentation and entry through direct pointers rather than hashing IDs per comparison.
+    // Sorting reads presentations through direct pointers and numbers looked up once per entry, rather than hashing
+    // IDs per comparison.
+    const bool numeric = m_sort.field != SortField::Name && !needsTextSortKey(m_sort.field);
     std::vector<SortItem> items;
     items.reserve(m_snapshot.entries.size());
     for (std::size_t source = 0; source < m_snapshot.entries.size(); ++source) {
@@ -427,7 +448,8 @@ void luciole::DirectoryModel::rebuildProjection(bool resort) {
       }
       items.push_back(
           {entry.id, static_cast<std::uint32_t>(source), entry.type == FileType::Directory || entry.linksToDirectory,
-           entry.hidden, &m_presentations[source], m_snapshot.entries.known(source)}
+           entry.hidden, &m_presentations[source],
+           numeric ? sortNumber(entry.id, m_snapshot.entries.known(source)) : std::nullopt}
       );
     }
     std::vector<std::string> tieUris(m_snapshot.entries.size());

@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 #include "operations/archive_work.h"
 
+#include <cerrno>
 #include <chrono>
 #include <clocale>
 #include <cstdlib>
@@ -77,12 +78,15 @@ namespace luciole::archive_work {
   };
   struct Stage {
     std::string path;
-    Stage() {
+    // Extraction stages beside its destination; member opening and compression use temporary storage.
+    explicit Stage(const std::filesystem::path& parent = {}) {
       std::error_code ignored;
-      auto pattern = (std::filesystem::temp_directory_path(ignored) / "luciole-archive-XXXXXX").native();
+      const auto directory = parent.empty() ? std::filesystem::temp_directory_path(ignored) : parent;
+      auto pattern = (directory / (parent.empty() ? "luciole-archive-XXXXXX" : ".luciole-archive-XXXXXX")).native();
       if (ignored || !::mkdtemp(pattern.data())) {
+        const int error = ignored ? ignored.value() : errno;
         throwFileError(
-            FileErrorKind::Other, i18n::tr("operations.archive-support.could-not-create-private-archive-staging")
+            errnoError(error).kind, i18n::tr("operations.archive-support.could-not-create-private-archive-staging")
         );
       }
       path = std::move(pattern);

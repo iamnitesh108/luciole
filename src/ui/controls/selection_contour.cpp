@@ -12,7 +12,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <utility>
+#include <vector>
 
 namespace {
   struct Vertex {
@@ -27,7 +29,47 @@ namespace {
     double x, y;
   };
 
-  void contour(
+  void contourCells(
+      cairo_t* cr, const std::vector<std::uint8_t>& selected, std::size_t columns, double columnStride,
+      double rowStride, double width, double height, double radius, double inset
+  ) {
+    const auto rows = selected.size() / columns;
+    const double gridX = -(columnStride * static_cast<double>(columns) - width) * 0.5;
+    const double gridY = -(rowStride * static_cast<double>(rows) - height) * 0.5;
+    for (std::size_t y = 0; y < rows; ++y) {
+      for (std::size_t x = 0; x < columns; ++x) {
+        if (selected[y * columns + x] == 0) {
+          continue;
+        }
+        const double left = std::clamp(gridX + static_cast<double>(x) * columnStride + inset, 1.0, width - 1.0);
+        const double top = std::clamp(gridY + static_cast<double>(y) * rowStride + inset, 1.0, height - 1.0);
+        const double right =
+            std::clamp(gridX + (static_cast<double>(x) + 1.0) * columnStride - inset, 1.0, width - 1.0);
+        const double bottom = std::clamp(gridY + (static_cast<double>(y) + 1.0) * rowStride - inset, 1.0, height - 1.0);
+        if (right <= left || bottom <= top) {
+          continue;
+        }
+        const double r = std::min({radius, (right - left) * 0.5, (bottom - top) * 0.5});
+        if (r <= 0) {
+          cairo_rectangle(cr, left, top, right - left, bottom - top);
+          continue;
+        }
+        constexpr double quarter = std::numbers::pi * 0.5;
+        cairo_move_to(cr, left + r, top);
+        cairo_line_to(cr, right - r, top);
+        cairo_arc(cr, right - r, top + r, r, -quarter, 0);
+        cairo_line_to(cr, right, bottom - r);
+        cairo_arc(cr, right - r, bottom - r, r, 0, quarter);
+        cairo_line_to(cr, left + r, bottom);
+        cairo_arc(cr, left + r, bottom - r, r, quarter, std::numbers::pi);
+        cairo_line_to(cr, left, top + r);
+        cairo_arc(cr, left + r, top + r, r, std::numbers::pi, std::numbers::pi + quarter);
+        cairo_close_path(cr);
+      }
+    }
+  }
+
+  void contourConnected(
       cairo_t* cr, const std::vector<std::uint8_t>& selected, std::size_t columns, double columnStride,
       double rowStride, double width, double height, double radius
   ) {
@@ -159,19 +201,24 @@ void SelectionContour::releaseTextures() {
   }
 }
 void SelectionContour::bind(
-    std::vector<std::uint8_t> selected, std::size_t columns, float columnStride, float rowStride
+    std::vector<std::uint8_t> selected, std::size_t columns, float columnStride, float rowStride, bool gutters
 ) {
-  if (selected != m_selected || columns != m_columns || columnStride != m_columnStride || rowStride != m_rowStride) {
+  if (selected != m_selected
+      || columns != m_columns
+      || columnStride != m_columnStride
+      || rowStride != m_rowStride
+      || gutters != m_gutters) {
     m_selected = std::move(selected);
     m_columns = columns;
     m_columnStride = columnStride;
     m_rowStride = rowStride;
+    m_gutters = gutters;
     m_dirty = true;
     markLayoutDirty();
   }
 }
 void SelectionContour::doLayout(Renderer& renderer) {
-  // A calm tinted block; the outline matches the fill so merged selections read as one shape.
+  // A calm tinted block; the outline matches the fill so merged selections read as one shape when gutters are off.
   m_fill->setTint(resolveColorSpec(colorSpecFromRole(ColorRole::PrimaryContainer)));
   m_outline->setTint(resolveColorSpec(colorSpecFromRole(ColorRole::PrimaryContainer)));
   if (!visible()) {
@@ -192,7 +239,15 @@ void SelectionContour::doLayout(Renderer& renderer) {
     Context outlineContext(cairo_create(outline.get()), &cairo_destroy);
     cairo_scale(fillContext.get(), scale, scale);
     cairo_set_source_rgba(fillContext.get(), 1, 1, 1, 1);
-    contour(fillContext.get(), m_selected, m_columns, m_columnStride, m_rowStride, width(), height(), m_radius);
+    if (m_gutters) {
+      contourCells(
+          fillContext.get(), m_selected, m_columns, m_columnStride, m_rowStride, width(), height(), m_radius, kCellInset
+      );
+    } else {
+      contourConnected(
+          fillContext.get(), m_selected, m_columns, m_columnStride, m_rowStride, width(), height(), m_radius
+      );
+    }
     const std::unique_ptr<cairo_path_t, decltype(&cairo_path_destroy)> path(
         cairo_copy_path(fillContext.get()), &cairo_path_destroy
     );

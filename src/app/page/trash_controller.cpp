@@ -39,16 +39,32 @@ void TrashController::trashItems(const std::vector<luciole::DirectoryEntry>& tar
     m_page.actionError(i18n::tr("app.trash-controller.selection-cannot-be-moved-to"));
     return;
   }
-  m_page.cancelDrag();
   std::vector<luciole::Location> sources;
   sources.reserve(targets.size());
   for (const auto& target : targets) {
     sources.push_back(target.location());
   }
+  (void)trashLocations(std::move(sources));
+}
+
+std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciole::Location> sources) {
+  if (sources.empty()
+      || sources.size() > 4096
+      || m_page.choosing()
+      || m_page.operationsBusy()
+      || !std::ranges::all_of(sources, [](const luciole::Location& loc) {
+           return loc.nativePath().has_value() && !loc.isTrash() && !loc.isRecent() && loc.parent().has_value();
+         })) {
+    m_page.actionError(i18n::tr("app.trash-controller.selection-cannot-be-moved-to"));
+    return std::nullopt;
+  }
+  m_page.cancelDrag();
   const auto job = m_page.jobs().create<luciole::TrashService>();
   if (!job->service<luciole::TrashService>().prepare(std::move(sources))) {
     m_page.actionError(i18n::tr("app.trash-controller.another-trash-operation-still-finishing"));
+    return std::nullopt;
   }
+  return job->id();
 }
 
 void TrashController::restore(const std::vector<luciole::DirectoryEntry>& targets) {
@@ -87,27 +103,28 @@ void TrashController::restoreChanged(OperationJob& job) {
   }
 }
 
-void TrashController::deleteItems(const std::vector<luciole::DirectoryEntry>& targets) {
+std::optional<luciole::JobId> TrashController::deleteItems(const std::vector<luciole::DirectoryEntry>& targets) {
   if (targets.empty()) {
-    return;
+    return std::nullopt;
   }
   if (m_page.settings().confirmPermanentDeletion
       || std::ranges::any_of(targets, [](const auto& entry) { return entry.location().isAdmin(); })) {
-    openEmptyTrash(targets);
-    return;
+    return openEmptyTrash(targets);
   }
   m_page.cancelDrag();
-  if (!m_page.jobs().create<luciole::EmptyTrashService>()->service<luciole::EmptyTrashService>().deleteSelection(
-          targets
-      )) {
+  const auto job = m_page.jobs().create<luciole::EmptyTrashService>();
+  if (!job->service<luciole::EmptyTrashService>().deleteSelection(targets)) {
     m_page.actionError(i18n::tr("app.trash-controller.could-not-start-deleting-selection"));
+    return std::nullopt;
   }
+  return job->id();
 }
 
-void TrashController::openEmptyTrash(std::optional<std::vector<luciole::DirectoryEntry>> selection) {
+std::optional<luciole::JobId>
+TrashController::openEmptyTrash(std::optional<std::vector<luciole::DirectoryEntry>> selection) {
   if (m_page.jobs().busy()) {
     m_page.actionError(i18n::tr("app.trash-controller.another-file-operation-still-finishing"));
-    return;
+    return std::nullopt;
   }
   const bool outsideTrash = selection && !selection->empty() && !selection->front().location().isTrash();
   m_page.cancelDrag();
@@ -187,8 +204,11 @@ void TrashController::openEmptyTrash(std::optional<std::vector<luciole::Director
               : selection ? emptyTrash.prepareSelection(std::move(*selection))
                           : emptyTrash.prepare())) {
       message->setText(i18n::tr("app.trash-controller.another-deletion-still-finishing"));
+      return std::nullopt;
     }
+    return m_emptyTrash->id();
   }
+  return std::nullopt;
 }
 
 bool TrashController::key(const KeyboardEvent& event) {

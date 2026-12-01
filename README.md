@@ -72,6 +72,8 @@ Open Settings with Ctrl+, or from the main menu; changes apply immediately. For 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development builds, code style and checks, and the [design notes](docs/design/README.md) for architecture. Bug reports are always welcome on the [issue tracker](https://github.com/noctalia-dev/luciole/issues); help and discussion happen on [Discord](https://discord.noctalia.dev).
 
+Translations are welcome on [Noctalia Translate](https://i18n.noctalia.dev).
+
 ## Donations
 
 Donations are appreciated but completely optional.

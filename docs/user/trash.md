@@ -6,6 +6,8 @@ Move files to Trash, restore them, or delete them permanently.
 
 Press `Delete` or choose **Move to Trash** to send the selected native items to Trash. This also works on search results from different folders: only the selected items move, and the search stays active.
 
+To find what takes up space before cleaning up, use [Disk Usage](disk-usage.md).
+
 You can also drag native files and folders onto **Trash** in Places, including from another Luciole window. Copy-only drags, `Ctrl` copy, `Alt` action choices, remote files and archive extractions are rejected. A failed move never turns into permanent deletion.
 
 > [!NOTE]
@@ -30,6 +32,8 @@ File Operations reports the move and asks about existing names. For folders you 
 ## Delete permanently
 
 `Shift+Delete` removes the selected native items for good, including folder contents. Symbolic links are removed without touching their targets.
+
+An empty native folder can be deleted even when its permissions are `0000`, provided its parent permits removal. The same applies to a regular file without read or write permission. Nonempty folders need the access required to enter them and remove their contents. Deletion does not change permissions.
 
 By default it asks first. The dialog opens with **Cancel** focused, so `Enter` cancels and `Escape` closes it. `Tab` and `Shift+Tab` cycle the controls, `Left` and `Right` switch between **Cancel** and **Delete**, and **Delete** activates once preparation finishes. Turn off **Settings → General → Confirm Permanent Deletion** to delete at once, including items already in Trash.
 

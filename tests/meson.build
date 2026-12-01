@@ -35,6 +35,8 @@ test_table = [
   {'name': 'drive-unmount', 'deps': [fs_dep, event_loop_dep], 'env': gio_env},
   {'name': 'device-mount', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'drive-glyph', 'deps': [ui_dep]},
+  {'name': 'disk-usage', 'deps': [fs_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'disk-usage-layout', 'deps': [ui_dep]},
   {'name': 'archive-service', 'deps': [operations_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'thumbnail', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, dependency('libwebp')],
     'timeout': 90, 'env': gio_env},

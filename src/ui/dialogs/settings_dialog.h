@@ -12,6 +12,7 @@ class InputArea;
 class KeybindRecorder;
 class Label;
 class ScrollView;
+class Select;
 
 class SettingsDialog final : public Flex {
 public:
@@ -36,7 +37,7 @@ private:
   // Starts a titled card on the current page; following rows go into it.
   void card(const std::string& title);
   template <class T>
-  void addChoice(
+  Select* addChoice(
       luciole::PreferenceKey<T> key, const std::string& title, const Choices<T>& choices,
       const std::string& subtitle = {}
   );

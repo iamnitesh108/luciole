@@ -28,7 +28,9 @@ Selecting a folder reveals its child column; selecting another folder replaces t
 
 ![Columns view showing three folder levels](assets/views-columns.webp)
 
-`Right` or `Enter` moves into the selected folder with its first item selected. `Left`, `Backspace` or `Alt+Up` moves back to the parent column. **Settings → Views → Show Parent Folders** is on by default; turn it off to start at the current folder alone.
+`Right` or `Enter` moves into the selected folder with its first item selected. `Left`, `Backspace` or `Alt+Up` moves back to the parent column; in the first column it adds the parent folder's column in front. Back and Forward retrace the folders you opened, including ones opened by selecting them in a column. **Settings → Views → Show Parent Folders** is on by default: columns then start at the nearest folder in Places, such as Home, or at the drive it is on. Turn it off to start at the current folder alone. Columns keep their width; a short chain leaves empty space after the last column.
+
+The current folder is the deepest open column. The location bar and tab title show it, and New Folder, New File, Paste, Open Terminal Here, Copy Path and Pin go into it; the new item dialogs show its path under their title. Right-clicking the empty part of a column closes the columns after it, so its menu works on that column's folder.
 
 ## Sort items
 
@@ -36,11 +38,13 @@ List headers sort by their column. Grid uses the toolbar's **Sort** menu, and th
 
 Shown hidden items sort among visible ones by default. **Hidden Last**, in the **Sort** menu and Settings, puts them after the visible ones; **Folders First** then applies within each group.
 
+**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted.
+
 ## Choose list columns
 
 **Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions and location. Missing metadata shows as unavailable.
 
-Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank.
+Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.

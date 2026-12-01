@@ -59,9 +59,6 @@ namespace {
   constexpr auto kViewModes = std::to_array<Named<luciole::ViewMode>>(
       {{luciole::ViewMode::List, "list"}, {luciole::ViewMode::Grid, "grid"}, {luciole::ViewMode::Miller, "miller"}}
   );
-  // File pickers have no Columns view: it enters folders on selection, which choosing a folder needs.
-  constexpr auto kChooserViewModes =
-      std::to_array<Named<luciole::ViewMode>>({{luciole::ViewMode::List, "list"}, {luciole::ViewMode::Grid, "grid"}});
   constexpr auto kChooserStartFolders = std::to_array<Named<luciole::ChooserStartFolder>>(
       {{luciole::ChooserStartFolder::Home, "home"}, {luciole::ChooserStartFolder::Last, "last"}}
   );
@@ -377,6 +374,7 @@ namespace {
       describe(P::ShowHidden, "show_hidden", [](S& s) -> auto& { return s.showHidden; }),
       describe(P::ShowBackups, "show_backups", [](S& s) -> auto& { return s.showBackups; }),
       describe(P::AlwaysShowTabBar, "always_show_tab_bar", [](S& s) -> auto& { return s.alwaysShowTabBar; }),
+      describe(P::CenterTabs, "center_tabs", [](S& s) -> auto& { return s.centerTabs; }),
       describe(P::AlwaysShowStatusBar, "always_show_status_bar", [](S& s) -> auto& { return s.alwaysShowStatusBar; }),
       describe(P::CompactMenus, "compact_menus", [](S& s) -> auto& { return s.compactMenus; }),
       describe(P::ContextMenuIcons, "context_menu_icons", [](S& s) -> auto& { return s.contextMenuIcons; }),
@@ -430,6 +428,7 @@ namespace {
           [](S& s) -> auto& { return s.presentation.captions.modified; }
       ),
       describe(P::ShowEmblems, "show_emblems", [](S& s) -> auto& { return s.presentation.showEmblems; }),
+      describe(P::SelectionGutters, "selection_gutters", [](S& s) -> auto& { return s.presentation.selectionGutters; }),
       describe(
           P::SidebarWidth, "sidebar_width", [](S& s) -> auto& { return s.sidebarWidth; },
           {between<luciole::kMinSidebarWidth, luciole::kMaxSidebarWidth>,
@@ -443,6 +442,11 @@ namespace {
       describe(P::RememberRecent, "remember_recent", [](S& s) -> auto& { return s.rememberRecent; }),
       describe(P::ExpandableFolders, "expandable_folders", [](S& s) -> auto& { return s.expandableFolders; }),
       describe(P::CalculateFolderSizes, "calculate_folder_sizes", [](S& s) -> auto& { return s.calculateFolderSizes; }),
+      describe(
+          P::FolderSizeLimit, "folder_size_limit", [](S& s) -> auto& { return s.folderSizeLimit; },
+          {[](int value) { return std::ranges::contains(luciole::kFolderSizeLimits, value); },
+           "expected 0 or 10000, 100000, 1000000, or 10000000"}
+      ),
       describe(P::ShowPreview, "show_preview", [](S& s) -> auto& { return s.showPreview; }),
       describe(P::ChooserShowPreview, "chooser_show_preview", [](S& s) -> auto& { return s.chooserShowPreview; }),
       describe(
@@ -458,9 +462,7 @@ namespace {
           [](S& s) -> auto& { return s.chooserSort.directoriesFirst; }
       ),
       describe(P::ChooserHiddenLast, "chooser_hidden_last", [](S& s) -> auto& { return s.chooserSort.hiddenLast; }),
-      describe(
-          P::ChooserViewMode, "chooser_view_mode", [](S& s) -> auto& { return s.chooserViewMode; }, {kChooserViewModes}
-      ),
+      describe(P::ChooserViewMode, "chooser_view_mode", [](S& s) -> auto& { return s.chooserViewMode; }, {kViewModes}),
       describe(P::ChooserShowHidden, "chooser_show_hidden", [](S& s) -> auto& { return s.chooserShowHidden; }),
       describe(
           P::ChooserGridIconSize, "chooser_grid_icon_size", [](S& s) -> auto& { return s.chooserGridIconSize; },

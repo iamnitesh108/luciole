@@ -6,7 +6,7 @@
 NameDialog::NameDialog(
     float width, const std::string& title, const std::string& glyph, const std::string& value, std::string hint,
     std::function<std::optional<std::string>(const std::string&)> validate, std::function<void(std::string)> submit,
-    std::function<void()> cancel, std::string action, std::string busyAction
+    std::function<void()> cancel, std::string action, std::string busyAction, const std::string& location
 )
     : m_hint(std::move(hint)), m_action(std::move(action)), m_busyAction(std::move(busyAction)),
       m_validate(std::move(validate)), m_submit(std::move(submit)) {
@@ -14,6 +14,19 @@ NameDialog::NameDialog(
   setAlign(FlexAlign::Stretch);
   luciole::applyDialogStyle(*this);
   addChild(luciole::dialogHeader(title, glyph, cancel));
+  // The destination folder's path, wrapped under the title.
+  if (!location.empty()) {
+    addChild(
+        ui::label(
+            {.text = location,
+             .fontSize = Style::fontSizeCaption,
+             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .maxWidth = width - 24.0F,
+             .maxLines = 2,
+             .configure = [](Label& label) { label.setUseMarkup(false); }}
+        )
+    );
+  }
   addChild(
       ui::input(
           {.out = &m_input,

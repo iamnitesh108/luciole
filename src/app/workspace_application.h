@@ -35,6 +35,9 @@ class WorkspaceApplication {
     Flex* strip = nullptr;
     ScrollView* tabScroll = nullptr;
     Button* newTabButton = nullptr;
+    // The leading spacer mirrors the trailing buttons, so the tabs center on the window.
+    Box* stripLead = nullptr;
+    Flex* stripActions = nullptr;
     Button* splitButton = nullptr;
     InputArea* divider = nullptr;
     InputArea* previewDivider = nullptr;
@@ -73,6 +76,7 @@ class WorkspaceApplication {
     bool decorated = false;
     bool stripVisible = true;
     bool tabsHidden = false;
+    bool centerTabs = false;
     float pointerX = 0, pointerY = 0;
     float resizeStart = 0.5F;
     std::optional<int> previewDragWidth;

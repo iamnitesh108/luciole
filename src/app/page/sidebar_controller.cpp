@@ -419,8 +419,12 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
     );
   }
   const bool canShowProperties = drive->root.has_value();
+  const bool canAnalyzeUsage = drive->root.has_value() && drive->root->isNative();
   if (canShowProperties) {
     entries.push_back({.label = "", .separator = true});
+    if (canAnalyzeUsage) {
+      entries.push_back({.id = 4, .label = i18n::tr("browser.action-registry.disk-usage"), .glyph = "chart-pie"});
+    }
     entries.push_back({.id = 3, .label = i18n::tr("common.properties"), .glyph = "info-circle"});
   }
   m_menus.showContextMenu(
@@ -430,6 +434,12 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
           openDrive(key);
         } else if (action == 2) {
           removeDrive(key);
+        } else if (action == 4) {
+          const auto* target = m_drives.find(key);
+          if (target == nullptr || !target->root || !target->root->isNative()) {
+            return;
+          }
+          m_page.openDiskUsage(*target->root);
         } else if (action == 3) {
           const auto* target = m_drives.find(key);
           if (target == nullptr || !target->root) {

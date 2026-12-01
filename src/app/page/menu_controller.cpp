@@ -54,6 +54,7 @@ namespace {
     PasteInto,
     OpenIn,
     CopyLocation,
+    DiskUsageTarget,
   };
 
   constexpr float kShortSubmenuWidth = 200.0F;
@@ -121,6 +122,7 @@ std::vector<ContextMenuControlEntry> MenuController::folderMenuEntries(const luc
     );
   }
   add(Action::Terminal);
+  add(Action::DiskUsage);
   if (request.folder && (request.folder->isAdmin() || request.folder->administratorLocation())) {
     add(request.folder->isAdmin() ? Action::LeaveAdmin : Action::OpenCurrentAdmin);
   }
@@ -336,6 +338,11 @@ std::vector<ContextMenuControlEntry> MenuController::itemMenuEntries(const lucio
     if (std::ranges::any_of(request.targets, [this](const auto& target) { return m_pins.contains(target.location); })) {
       add(Action::Unpin);
     }
+    if (single != nullptr && !single->symlink && single->location().isNative() && !single->location().isTrash()) {
+      entries.push_back(
+          {.id = DiskUsageTarget, .label = i18n::tr("browser.action-registry.disk-usage"), .glyph = "chart-pie"}
+      );
+    }
   }
   addSeparator(entries);
   if (!trash) {
@@ -405,6 +412,10 @@ void MenuController::openFileMenu(std::optional<luciole::EntryId> id, float x, f
             m_page.requestWorkspace(
                 action == CopyToOther ? WorkspaceCommand::CopyOther : WorkspaceCommand::MoveOther, std::nullopt, request
             );
+          }
+        } else if (action == DiskUsageTarget) {
+          if (request.targets.size() == 1 && m_page.requestCurrent(request, luciole::ActionScope::Targets)) {
+            m_page.openDiskUsage(request.targets.front().location);
           }
         } else if (const auto browserAction = luciole::ActionRegistry::fromMenuId(action)) {
           m_page.dispatchAction(*browserAction, request);
@@ -686,6 +697,9 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
     );
     entries.push_back({.label = "", .separator = true});
   }
+  if (bookmark.location.isNative() && !bookmark.location.isTrash()) {
+    entries.push_back({.id = 11, .label = i18n::tr("browser.action-registry.disk-usage"), .glyph = "chart-pie"});
+  }
   entries.push_back({.id = 5, .label = i18n::tr("common.properties"), .glyph = "info-circle"});
   showContextMenu(
       entries,
@@ -712,6 +726,8 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
           if (const auto target = below()) {
             m_pins.addSeparator(*target);
           }
+        } else if (action == 11) {
+          m_page.openDiskUsage(bookmark.location);
         } else if (action == 5) {
           luciole::DirectoryEntry entry{
               .place = bookmark.location,
@@ -1213,6 +1229,7 @@ void MenuController::openMenu() {
     entries.push_back(actionEntry(action, request));
   }
   entries.push_back({.label = "", .separator = true});
+  entries.push_back(actionEntry(Action::DiskUsage, request));
   entries.push_back(actionEntry(Action::Operations, request));
   entries.push_back(actionEntry(Action::Settings, request));
   entries.push_back(actionEntry(Action::KeyboardShortcuts, request));

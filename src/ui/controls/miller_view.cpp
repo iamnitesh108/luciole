@@ -26,6 +26,10 @@ MillerView::MillerView(
       return;
     }
     if (data.button == BTN_RIGHT && context) {
+      // Empty space after the columns belongs to the deepest folder.
+      if (focus) {
+        focus(m_columns.columns().size() - 1);
+      }
       context(std::nullopt, data.sceneX, data.sceneY);
     } else if (data.button == BTN_LEFT) {
       m_columns.active().model().clearSelection();
@@ -369,24 +373,15 @@ void MillerView::doLayout(Renderer& renderer) {
   const auto& columns = m_columns.columns();
   std::vector<float> widths;
   widths.reserve(columns.size());
+  // Columns keep their widths; a chain narrower than the view leaves empty space at its end.
   const float automaticLimit = std::min(width(), std::max(160.0F, width() * 0.5F));
-  std::size_t automatic = 0;
   m_extent = 0;
   for (const auto& column : columns) {
     const float span = column->fixedWidth ? column->width : std::min(column->width, automaticLimit);
     widths.push_back(span);
     m_extent += span;
-    automatic += column->fixedWidth ? 0U : 1U;
   }
-  const float spare = m_columns.enabled() ? std::max(0.0F, width() - m_extent) : 0;
-  for (std::size_t i = 0; i < widths.size(); ++i) {
-    if (automatic > 0 && !columns[i]->fixedWidth) {
-      widths[i] += spare / static_cast<float>(automatic);
-    } else if (automatic == 0 && i + 1 == widths.size()) {
-      widths[i] += spare;
-    }
-  }
-  m_extent += spare;
+  const float mirror = std::max(m_extent, width());
   if (m_layoutWidth != width()) {
     m_layoutWidth = width();
     m_reveal = true;
@@ -441,7 +436,7 @@ void MillerView::doLayout(Renderer& renderer) {
     const bool last = i + 1 == columns.size();
     const float columnWidth = widths[i];
     auto& view = m_views.at(column.id);
-    const float x = (Style::rtl() ? m_extent - start - columnWidth : start) - m_offset;
+    const float x = (Style::rtl() ? mirror - start - columnWidth : start) - m_offset;
     const bool visible = x < width() && x + columnWidth > 0;
     view.root->setVisible(visible);
     view.grid->setAdapter(visible ? view.adapter.get() : nullptr);

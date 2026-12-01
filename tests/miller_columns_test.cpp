@@ -165,12 +165,18 @@ namespace {
     const auto& parent = *columns.columns()[parentIndex]->browser;
     TEST_CHECK(parent.model().selection().selected.contains(entry(parent, "nested")));
     TEST_CHECK(!parent.canBack());
-    TEST_CHECK(columns.active().back());
+    const auto* ancestor = columns.columns()[columnAt(columns, fixture.path)]->browser.get();
+    TEST_CHECK(columns.back());
     pump.loaded(columns);
-    TEST_CHECK(columns.active().model().snapshot().location == Location::fromPath(fixture.path.native()));
-    TEST_CHECK(columns.active().forward());
+    TEST_CHECK(
+        columns.columns().back()->location == Location::fromPath(fixture.path.native())
+        && columns.active().model().selection().selected.empty()
+    );
+    TEST_CHECK(columns.forward());
     pump.loaded(columns);
     TEST_CHECK(columns.active().model().snapshot().location == current);
+    const auto& reused = *columns.columns()[columnAt(columns, fixture.path)]->browser;
+    TEST_CHECK(&reused == ancestor && reused.model().selection().selected.contains(entry(reused, "a")));
     columns.active().open(Location::fromPath((fixture.path / "b").native()));
     pump.loaded(columns);
     TEST_CHECK(
@@ -330,20 +336,22 @@ namespace {
     TEST_CHECK(columns.columns().size() == 2);
     pump.ready(columns.active());
     columns.active().setSearchQuery("");
-    TEST_CHECK(columns.active().back());
+    while (columns.back()) {
+    }
     columns.synchronize();
     pump.ready(columns.active());
     TEST_CHECK(
-        columns.focused() == 0 && columns.active().model().snapshot().location == source.model().snapshot().location
+        columns.columns().size() == 1
+        && columns.active().model().snapshot().location == source.model().snapshot().location
     );
     TEST_CHECK(columns.active().contextSerial() != context);
-    TEST_CHECK(columns.active().forward());
+    TEST_CHECK(columns.forward());
     columns.synchronize();
     pump.ready(columns.active());
     TEST_CHECK(columns.active().model().snapshot().location == Location::fromPath((fixture.path / "a").native()));
     columns.active().model().select(entry(columns.active(), "nested"));
     columns.synchronize();
-    TEST_CHECK(columns.columns().size() == 2);
+    TEST_CHECK(columns.columns().size() == 3);
     const auto oldId = columns.columns().back()->id;
     fs::rename(fixture.path / "a" / "nested", fixture.path / "a" / "retired");
     fs::create_directory(fixture.path / "a" / "nested");
@@ -386,6 +394,35 @@ namespace {
     first.clear();
     first.collectRetired();
   }
+
+  void rootsAndUp() {
+    Fixture fixture;
+    Pump pump;
+    BrowserController source({}, false);
+    source.open(Location::fromPath((fixture.path / "a" / "nested").native()));
+    pump.ready(source);
+    MillerColumns columns;
+    std::optional<Location> root;
+    columns.setRootCallback([&](const Location& location) { return location == root; });
+    columns.start(source);
+    pump.loaded(columns);
+    TEST_CHECK(columns.columns().front()->location == Location::fromPath("/"));
+    // Places that load after the chain was built still become its root.
+    root = Location::fromPath(fixture.path.native());
+    columns.reroot();
+    TEST_CHECK(columns.columns().size() == 3 && columns.columns().front()->location == root);
+    columns.focus(0);
+    TEST_CHECK(columns.up());
+    columns.load(0);
+    pump.loaded(columns);
+    TEST_CHECK(
+        columns.columns().size() == 4
+        && columns.focused() == 0
+        && columns.columns().back()->location == source.model().snapshot().location
+    );
+    const auto& parent = columns.active();
+    TEST_CHECK(parent.model().selection().selected.contains(entry(parent, fixture.path.filename().string())));
+  }
 } // namespace
 
 int main() {
@@ -397,6 +434,7 @@ int main() {
     boundedEntryAndEarlyInteraction();
     historySearchAndReplacement();
     resourceBoundAndIndependentPanes();
+    rootsAndUp();
     std::println("Miller column checks passed");
     return 0;
   } catch (const std::exception& error) {

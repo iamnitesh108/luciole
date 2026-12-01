@@ -84,8 +84,9 @@ public:
   // Down in the search field moves to the results.
   bool filterKey(const KeyboardEvent& event);
 
-  // BrowserPage::syncBrowser(): resets the bar for a new location; true when `location` changed.
-  bool syncLocation(const std::optional<luciole::Location>& location);
+  // BrowserPage::syncBrowser(): shows `location`; `viewMoved` when the focused view's folder changed, which closes the
+  // filter.
+  void syncLocation(const std::optional<luciole::Location>& location, bool viewMoved);
   // BrowserPage::syncBrowser(): field values and borders.
   void sync();
   // Frame slot in BrowserPage::prepareFrame(): starts editing after a double click; true when it did.

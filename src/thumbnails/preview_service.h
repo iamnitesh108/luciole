@@ -27,6 +27,8 @@ namespace luciole {
     void thumbnailsChanged();
     void setFolderTotals(bool enabled);
     void setChangedCallback(std::function<void()> callback);
+    // Counts the shown folder again under the new limit.
+    void setFolderSizeLimit(std::size_t items);
     const PreviewSnapshot& snapshot() const;
     bool busy() const;
 

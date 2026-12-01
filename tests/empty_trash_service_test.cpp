@@ -1,17 +1,22 @@
 #include "event_loop/glib_poll_source.h"
+#include "fs/file_query.h"
 #include "fs/gio_interop.h"
+#include "fs/posix_fd.h"
 #include "fs/trash_availability.h"
 #include "operations/empty_trash_service.h"
 #include "test_check.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <print>
 #include <stdexcept>
 #include <sys/mount.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -129,6 +134,139 @@ namespace {
     TEST_CHECK(!fs::exists(folder) && read(fixture.root / "keep") == "preserve");
     TEST_CHECK(service.snapshot().results.size() == 1 && service.snapshot().results[0].outcome == Outcome::Deleted);
   }
+  void unreadableNativeDeletion(Pump& pump) {
+    const auto selected = [](const fs::path& path) {
+      const auto location = luciole::Location::fromPath(path.native());
+      const auto details = luciole::readFileDetails(location, {});
+      luciole::DirectoryEntry entry{
+          .place = location,
+          .name = path.filename().native(),
+          .type = details.type,
+          .size = details.size,
+          .modifiedSeconds = details.modifiedSeconds,
+      };
+      entry.setIdentity(details.identity);
+      entry.setEtag(details.etag);
+      return entry;
+    };
+    struct RestoreMode {
+      fs::path path;
+      ~RestoreMode() { ::chmod(path.c_str(), 0700); }
+    };
+    for (const bool confirmed : {false, true}) {
+      for (const bool nested : {false, true}) {
+        Fixture fixture;
+        const auto folder = fixture.root / "selected";
+        const auto unreadable = nested ? folder / "empty" : folder;
+        fs::create_directories(unreadable);
+        write(fixture.root / "keep", "untouched");
+        const RestoreMode restore{unreadable};
+        TEST_CHECK(::chmod(unreadable.c_str(), 0) == 0);
+        const auto pinned =
+            luciole::checkedFd(::open(unreadable.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+        const auto entry = selected(folder);
+        luciole::EmptyTrashService service;
+        if (confirmed) {
+          TEST_CHECK(service.prepareDeletion({entry}));
+          pump.until([&] { return !service.busy(); });
+          TEST_CHECK(service.canEmpty() && fs::exists(unreadable));
+          TEST_CHECK(service.empty());
+        } else {
+          TEST_CHECK(service.deleteSelection({entry}));
+        }
+        pump.until([&] { return !service.busy(); });
+        TEST_CHECK(service.snapshot().status == Status::Finished);
+        TEST_CHECK(service.snapshot().results.front().outcome == Outcome::Deleted);
+        TEST_CHECK(!fs::exists(folder) && read(fixture.root / "keep") == "untouched");
+        TEST_CHECK((luciole::statFd(pinned.get()).st_mode & 07777) == 0);
+      }
+    }
+    {
+      Fixture fixture;
+      const auto file = fixture.root / "file";
+      write(file, "unreadable file");
+      TEST_CHECK(::chmod(file.c_str(), 0) == 0);
+      luciole::EmptyTrashService service;
+      TEST_CHECK(service.deleteSelection({selected(file)}));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.snapshot().results.front().outcome == Outcome::Deleted && !fs::exists(file));
+    }
+    {
+      Fixture fixture;
+      const auto folder = fixture.root / "nonempty";
+      fs::create_directory(folder);
+      write(folder / "keep", "protected content");
+      const RestoreMode restore{folder};
+      TEST_CHECK(::chmod(folder.c_str(), 0) == 0);
+      const int descriptor = ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+      if (descriptor >= 0) {
+        ::close(descriptor);
+        std::println("Unreadable nonempty deletion check skipped: directory read access is permitted");
+      } else {
+        TEST_CHECK(errno == EACCES);
+        luciole::EmptyTrashService service;
+        TEST_CHECK(service.deleteSelection({selected(folder)}));
+        pump.until([&] { return !service.busy(); });
+        TEST_CHECK(service.snapshot().results.front().outcome != Outcome::Deleted);
+        struct stat mode{};
+        TEST_CHECK(::stat(folder.c_str(), &mode) == 0 && (mode.st_mode & 07777) == 0);
+        TEST_CHECK(::chmod(folder.c_str(), 0700) == 0);
+        TEST_CHECK(read(folder / "keep") == "protected content");
+      }
+    }
+    {
+      Fixture fixture;
+      const auto folder = fixture.root / "selected";
+      const auto moved = fixture.root / "moved";
+      fs::create_directory(folder);
+      const RestoreMode restoreFolder{folder};
+      const RestoreMode restoreMoved{moved};
+      TEST_CHECK(::chmod(folder.c_str(), 0) == 0);
+      luciole::EmptyTrashService service;
+      TEST_CHECK(service.prepareDeletion({selected(folder)}));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.canEmpty());
+      fs::rename(folder, moved);
+      fs::create_directory(folder);
+      TEST_CHECK(::chmod(folder.c_str(), 0) == 0);
+      TEST_CHECK(service.empty());
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.snapshot().results.front().outcome != Outcome::Deleted);
+      TEST_CHECK(fs::exists(folder) && fs::exists(moved));
+    }
+  }
+  // Disk Usage deletes items it only knows by location: an entry built from a fresh query must pass the identity
+  // check, and one without identity must be refused.
+  void queriedNativeDeletion(Pump& pump) {
+    Fixture fixture;
+    const auto path = fixture.root / "du-delete";
+    write(path, "x");
+    const auto location = luciole::Location::fromPath(path.native());
+    const auto entryFor = [&](bool identified) {
+      const auto details = luciole::readFileDetails(location, {});
+      luciole::DirectoryEntry entry{
+          .place = location,
+          .name = "du-delete",
+          .type = details.type,
+          .size = details.size,
+          .modifiedSeconds = details.modifiedSeconds,
+      };
+      entry.symlink = details.linkTarget.has_value();
+      if (identified) {
+        entry.setIdentity(details.identity);
+        entry.setEtag(details.etag);
+      }
+      return entry;
+    };
+    luciole::EmptyTrashService service;
+    TEST_CHECK(service.deleteSelection({entryFor(false)}));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().status == Status::Error && fs::exists(path));
+    TEST_CHECK(service.deleteSelection({entryFor(true)}));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().status == Status::Finished);
+    TEST_CHECK(service.snapshot().results.front().outcome == Outcome::Deleted && !fs::exists(path));
+  }
   // A mount inside the deleted folder must survive: deletion refuses it instead of emptying it.
   void mountInsideDeletion(Pump& pump) {
     Fixture fixture;
@@ -137,6 +275,10 @@ namespace {
     write(folder / "own", "delete");
     TEST_CHECK(::mount("tmpfs", (folder / "mounted").c_str(), "tmpfs", 0, "size=1M") == 0);
     write(folder / "mounted/data", "on another filesystem");
+    const auto emptyMount = fixture.root / "empty-mounted";
+    fs::create_directory(emptyMount);
+    TEST_CHECK(::chmod(emptyMount.c_str(), 0) == 0);
+    TEST_CHECK(::mount(emptyMount.c_str(), emptyMount.c_str(), nullptr, MS_BIND, nullptr) == 0);
     luciole::DirectorySession session;
     session.open(luciole::Location::fromPath(fixture.root.native()));
     pump.until([&] { return session.snapshot().status != luciole::DirectoryStatus::Loading; });
@@ -151,6 +293,15 @@ namespace {
     TEST_CHECK(service.snapshot().results.size() == 1 && service.snapshot().results[0].outcome != Outcome::Deleted);
     TEST_CHECK(read(folder / "mounted/data") == "on another filesystem");
     TEST_CHECK(::umount((folder / "mounted").c_str()) == 0);
+    const auto emptyFound =
+        std::ranges::find(session.snapshot().entries, std::string("empty-mounted"), &luciole::DirectoryEntry::name);
+    TEST_CHECK(emptyFound != session.snapshot().entries.end());
+    const auto emptySelected = *emptyFound; // NOLINT(performance-unnecessary-copy-initialization)
+    TEST_CHECK(service.deleteSelection({emptySelected}));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().results.front().outcome != Outcome::Deleted && fs::exists(emptyMount));
+    TEST_CHECK(::umount(emptyMount.c_str()) == 0);
+    TEST_CHECK(::chmod(emptyMount.c_str(), 0700) == 0);
   }
   // Runs the mount check in a forked child with its own user and mount namespaces; skipped when they are unavailable.
   void mountedChecks() {
@@ -453,6 +604,8 @@ int main(int argc, char** argv) {
     } else {
       TEST_CHECK(argc == 1);
       nativeDeletion(pump);
+      unreadableNativeDeletion(pump);
+      queriedNativeDeletion(pump);
       unavailableAndLifetime(pump);
       unavailableTrashAvailability(pump);
     }

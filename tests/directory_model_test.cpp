@@ -15,6 +15,7 @@
 #include <limits>
 #include <print>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace {
   using namespace std::chrono_literals;
@@ -408,6 +409,54 @@ namespace {
         luciole::kDefaultDetailsColumnOrder, luciole::DetailsColumn::Owner, luciole::DetailsColumn::Type
     );
     TEST_CHECK(reordered && reordered->front() == luciole::DetailsColumn::Owner);
+  }
+
+  void testFolderSizeSort() {
+    // Every folder's own size is one directory record; sorting by Size orders folders by their totals instead.
+    auto small = entry(1, "a-small", luciole::FileType::Directory);
+    auto big = entry(2, "b-big", luciole::FileType::Directory);
+    auto pending = entry(3, "c-pending", luciole::FileType::Directory);
+    auto link = entry(4, "d-link", luciole::FileType::Symlink);
+    auto file = entry(5, "e-file");
+    small.size = big.size = pending.size = 4096;
+    // A link to a folder is never walked: it keeps its own size.
+    link.symlink = link.linksToDirectory = true;
+    link.size = 7;
+    file.size = 50;
+    std::unordered_map<EntryId, std::uint64_t> totals{{1, 10}, {2, 1000}};
+    DirectoryModel model;
+    model.setFolderSizeLookup([&](EntryId id) -> std::optional<std::uint64_t> {
+      const auto found = totals.find(id);
+      return found == totals.end() ? std::nullopt : std::optional(found->second);
+    });
+    model.applySnapshot(snapshot({small, big, pending, link, file}));
+    model.setSort({.field = SortField::Size, .descending = true});
+    // A folder without a total yet sorts last among the folders in both directions.
+    rows(model, {2, 1, 4, 3, 5});
+    model.setSort({.field = SortField::Size});
+    rows(model, {4, 1, 2, 3, 5});
+    model.setSort({.field = SortField::Size, .descending = true});
+    model.select(1, SelectionMode::Replace);
+    int changes = 0;
+    model.setChangedCallback([&] { ++changes; });
+    totals[3] = 500;
+    model.folderSizesChanged();
+    rows(model, {2, 3, 1, 4, 5});
+    TEST_CHECK(changes == 1 && model.selection().selected.contains(1) && model.selection().focused == 1);
+    model.setSort({.field = SortField::Size, .descending = true, .directoriesFirst = false});
+    rows(model, {2, 3, 5, 1, 4});
+    // Other sorts ignore totals and their arrival.
+    model.setSort({.field = SortField::Modified});
+    changes = 0;
+    model.folderSizesChanged();
+    TEST_CHECK(changes == 0);
+    model.setSort({});
+    rows(model, {1, 2, 3, 4, 5});
+    // Without a lookup, folders keep their own sizes: alike here, so the names decide.
+    DirectoryModel plain;
+    plain.applySnapshot(snapshot({small, big, pending, link, file}));
+    plain.setSort({.field = SortField::Size, .descending = true});
+    rows(plain, {3, 2, 1, 4, 5});
   }
 
   void testTextSortRefresh() {
@@ -1092,6 +1141,7 @@ int main() {
     testCatalogueDirectoryLinks();
     testSortAndMetadata();
     testExtendedMetadataSort();
+    testFolderSizeSort();
     testTextSortRefresh();
     testTextSortKeyPoolLifetime();
     testDetailsLayout();

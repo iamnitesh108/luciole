@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +18,12 @@ namespace luciole {
   inline constexpr int kMinSidebarWidth = 160;
   inline constexpr int kMaxSidebarWidth = 400;
   inline constexpr int kDefaultSidebarWidth = 206;
+  // Items the Size column and preview count per folder before showing a partial total; 0 counts every item.
+  inline constexpr std::array<int, 5> kFolderSizeLimits{10000, 100000, 1000000, 10000000, 0};
+  inline constexpr int kDefaultFolderSizeLimit = 1000000;
+  constexpr std::size_t folderSizeItemLimit(int setting) {
+    return setting > 0 ? static_cast<std::size_t>(setting) : std::numeric_limits<std::size_t>::max();
+  }
   enum class ViewMode : std::uint8_t { List, Grid, Miller };
   enum class ViewDensity : std::uint8_t { Compact, Comfortable };
   enum class FilenameTruncation : std::uint8_t { Middle, End };
@@ -31,6 +38,7 @@ namespace luciole {
     ViewDensity density = ViewDensity::Compact;
     IconCaptions captions;
     bool showEmblems = true;
+    bool selectionGutters = true; // Visible gaps between adjacent selected tiles.
     FilenameTruncation filenameTruncation = FilenameTruncation::Middle;
     bool operator==(const BrowsePresentation&) const = default;
   };

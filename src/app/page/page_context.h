@@ -71,6 +71,8 @@ enum class DialogWidth : std::uint8_t { Small, Medium, Large };
 class PageContext {
 public:
   virtual luciole::BrowserController& browser() = 0;
+  // The folder shown as current, where location actions go: the deepest open Miller column, otherwise browser().
+  virtual luciole::BrowserController& locationBrowser() = 0;
   virtual luciole::ActionRequest requestFor(const std::vector<luciole::DirectoryEntry>& entries) const = 0;
   virtual luciole::ActionState
   actionState(luciole::BrowserAction action, const luciole::ActionRequest& request) const = 0;
@@ -126,6 +128,8 @@ public:
   // Runs `action` on the current selection, or on the folder for folder-scoped actions.
   virtual void dispatchAction(luciole::BrowserAction action) = 0;
   virtual void dispatchAction(luciole::BrowserAction action, const luciole::ActionRequest& request) = 0;
+  // Opens the Disk Usage Analyzer overlay for `location` (native local folders only).
+  virtual void openDiskUsage(const luciole::Location& location) = 0;
   // True while the window shows another pane next to this one.
   virtual bool hasOtherPane() const = 0;
   // True while the page chooses files for a FileChooser portal request: no launching, menus, drags or jobs.
@@ -152,6 +156,8 @@ public:
   // The pane that holds the file grid or the Miller columns.
   virtual Flex& filePane() = 0;
   virtual MillerView& millerView() = 0;
+  // Focuses a Miller column; `reveal` scrolls it into view.
+  virtual void focusMiller(std::size_t index, bool reveal = true) = 0;
   virtual luciole::ViewMode viewMode() const = 0;
   virtual float gridIconSize() const = 0;
   virtual float rowIconSize() const = 0;

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <fcntl.h>
 #include <filesystem>
 #include <format>
@@ -162,18 +163,38 @@ namespace {
   // A folder on another mount is refused rather than emptied.
   void removeTree(int parent, const std::string& name, int root) {
     using namespace luciole::transfer;
-    const bool folder = S_ISDIR(info(parent, name).st_mode);
+    const auto metadata = info(parent, name);
+    const bool folder = S_ISDIR(metadata.st_mode);
     if (folder) {
-      const auto fd = directory(parent, name);
-      if (!luciole::sameMount(fd.get(), root)) {
+      const auto pinned = opened(::openat(parent, name.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+      const auto verifyBinding = [&] {
+        if (!luciole::sameIdentity(metadata, luciole::statFd(pinned.get()))
+            || !luciole::sameIdentity(metadata, info(parent, name))) {
+          luciole::throwFileError(
+              luciole::FileErrorKind::Changed,
+              i18n::tr("operations.empty-trash-service.item-changed-after-confirmation-was-prepared")
+          );
+        }
+      };
+      if (!luciole::sameMount(pinned.get(), root)) {
         luciole::throwFileError(
             luciole::FileErrorKind::NotMounted,
             i18n::tr("operations.empty-trash-service.cannot-permanently-delete-folder-containing-mount")
         );
       }
+      // Removing an empty folder needs access to its parent, not permission to read the folder.
+      verifyBinding();
+      if (::unlinkat(parent, name.c_str(), AT_REMOVEDIR) == 0) {
+        return;
+      }
+      if (errno != ENOTEMPTY && errno != EEXIST) {
+        fail("operations.empty-trash-service.could-not-delete-item");
+      }
+      const auto fd = directory(pinned.get(), ".");
       for (const auto& child : children(fd.get())) {
         removeTree(fd.get(), child, root);
       }
+      verifyBinding();
     }
     if (::unlinkat(parent, name.c_str(), folder ? AT_REMOVEDIR : 0) != 0) {
       fail("operations.empty-trash-service.could-not-delete-item");

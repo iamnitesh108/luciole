@@ -122,7 +122,8 @@ void CreateController::openCreateItem(
                                                 : i18n::tr("app.create-controller.new-file"),
       source ? i18n::tr("app.create-controller.from-template", "template", source->label) : "",
       luciole::filenameProblem, [this](std::string name) { submitCreateItem(std::move(name)); },
-      [this] { m_page.dismissPopup(); }, i18n::tr("common.create"), i18n::tr("common.creating")
+      [this] { m_page.dismissPopup(); }, i18n::tr("common.create"), i18n::tr("common.creating"),
+      luciole::locationEditText(parent)
   );
   auto* control = editor.get();
   m_page.showDialog(std::move(editor), DialogWidth::Small);
@@ -150,7 +151,7 @@ void CreateController::openImagePaste(luciole::ClipboardImage image, luciole::Lo
       m_page.dialogWidth(DialogWidth::Small), i18n::tr("app.create-controller.paste-image"), "photo",
       i18n::tr("app.create-controller.pasted-image") + "." + image.extension, "", luciole::filenameProblem,
       [this](std::string name) { submitCreateItem(std::move(name)); }, [this] { m_page.dismissPopup(); },
-      i18n::tr("app.create-controller.save"), i18n::tr("common.saving")
+      i18n::tr("app.create-controller.save"), i18n::tr("common.saving"), luciole::locationEditText(parent)
   );
   auto* control = editor.get();
   m_page.showDialog(std::move(editor), DialogWidth::Small);

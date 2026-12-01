@@ -150,6 +150,7 @@ namespace {
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       }
       m_name->setColor(colorSpecFromRole(path ? ColorRole::Primary : ColorRole::OnSurface));
+      m_selectionGutters = presentation.selectionGutters;
       m_background->setFill(
           !selected && !renaming && (hovered || path) ? colorSpecFromRole(ColorRole::SurfaceContainerHigh)
                                                       : clearColorSpec()
@@ -189,7 +190,8 @@ namespace {
       m_nameColumn->setMaxWidth(nameWidth);
       m_name->setMaxWidth(nameWidth);
       m_parent->setMaxWidth(nameWidth);
-      m_background->arrange(renderer, {0, 0, width(), height()});
+      const float inset = m_selectionGutters ? SelectionContour::kCellInset : 0.0F;
+      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
       m_row->arrange(renderer, {0, 0, width(), height()});
     }
 
@@ -237,6 +239,7 @@ namespace {
     Glyph* m_arrow = nullptr;
     bool m_miller;
     float m_iconSize = 24.0F;
+    bool m_selectionGutters = true;
     luciole::DetailsColumns m_columns;
     luciole::DetailsColumnOrder m_columnOrder = luciole::kDefaultDetailsColumnOrder;
     luciole::DetailsColumnOrder m_appliedColumnOrder = luciole::kDefaultDetailsColumnOrder;
@@ -334,7 +337,8 @@ namespace {
     void doLayout(Renderer& renderer) override {
       const auto metrics = luciole::gridMetrics(m_iconSize, m_presentation, m_parent->visible());
       const float labelWidth = std::max(1.0F, width() - metrics.inset * 2);
-      m_background->arrange(renderer, {0, 0, width(), height()});
+      const float inset = m_presentation.selectionGutters ? SelectionContour::kCellInset : 0.0F;
+      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
       m_icon->arrange(renderer, {(width() - m_iconSize) * 0.5F, metrics.inset, m_iconSize, m_iconSize});
       m_name->setMaxWidth(labelWidth);
       LayoutConstraints nameConstraints;
@@ -406,7 +410,8 @@ void luciole::FileViewAdapter::bindDecoration(Node& decoration, const VirtualGri
   decoration.setVisible(std::ranges::any_of(selected, [](auto value) { return value != 0; }));
   static_cast<SelectionContour&>(decoration)
       .bind(
-          std::move(selected), layout.columns, layout.cellWidth + layout.columnGap, layout.cellHeight + layout.rowGap
+          std::move(selected), layout.columns, layout.cellWidth + layout.columnGap, layout.cellHeight + layout.rowGap,
+          m_presentation.selectionGutters
       );
 }
 

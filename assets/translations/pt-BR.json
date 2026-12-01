@@ -1,0 +1,77 @@
+{
+  "app": {
+    "about-controller": {
+      "about-luciole": "Sobre o Luciole",
+      "build": "Compilação {type} · {compiler}",
+      "build-revision": "Compilação {type} · {revision} · {compiler}",
+      "could-not-open-link": "Não foi possível abrir o link: {error}",
+      "report-issue": "Relatar um problema",
+      "smooth-native-wayland-file-manager": "Um gerenciador de arquivos fluido e nativo para Wayland",
+      "source-code": "Código-fonte",
+      "version": "Versão {version}",
+      "website": "Página web"
+    },
+    "application-chooser-controller": {
+      "default-saved-but-item-changed": "Padrão salvo, mas o item mudou. Selecione-o novamente.",
+      "item-changed-select-it-again": "O item mudou. Selecione-o novamente.",
+      "loading-applications": "Carregando aplicativos...",
+      "more-applications-match-refine-your": "Mais aplicativos correspondem. Refine sua pesquisa.",
+      "name-default": "{name} (Padrão)",
+      "no-matching-applications": "Nenhum aplicativo correspondente.",
+      "open-with": "Abrir com",
+      "open-with-plural": "Abrir {count} itens com",
+      "search-applications": "Pesquisar aplicativos...",
+      "show-other-applications": "Mostrar outros aplicativos",
+      "show-suggested-applications": "Mostrar aplicativos sugeridos",
+      "use-as-default-for-this": "Usar como padrão para este tipo de arquivo"
+    },
+    "archive-controller": {
+      "archive": "Arquivo compactado",
+      "archive-operation-complete": "Operação com arquivo compactado concluída.",
+      "choose-native-destination-folder": "Escolha uma pasta de destino nativa.",
+      "could-not-read-this-archive": "Não foi possível ler este arquivo compactado.",
+      "could-not-start-archive-operation": "Não foi possível iniciar a operação com o arquivo compactado.",
+      "could-not-start-extraction": "Não foi possível iniciar a extração.",
+      "enter-destination-folder": "Insira uma pasta de destino.",
+      "source-has-no-destination-parent": "A origem não possui uma pasta pai de destino.",
+      "use-filename-extension-for-selected": "Use a extensão de arquivo correspondente ao formato selecionado."
+    },
+    "batch-rename-controller": {
+      "another-rename-is-still-finishing": "Outra renomeação ainda está sendo concluída.",
+      "could-not-redo-batch-rename": "Não foi possível refazer a renomeação em lote: {error}",
+      "could-not-rename": "Não foi possível renomear: {error}",
+      "could-not-undo-batch-rename": "Não foi possível desfazer a renomeação em lote: {error}",
+      "items-renamed": "{count} item renomeado.",
+      "items-renamed-plural": "{count} itens renomeados.",
+      "renames-redone": "{count} renomeação refeita.",
+      "renames-redone-plural": "{count} renomeações refeitas.",
+      "renames-undone": "{count} renomeação desfeita.",
+      "renames-undone-plural": "{count} renomeações desfeitas.",
+      "selection-cannot-be-renamed-right-now": "Esta seleção não pode ser renomeada no momento."
+    },
+    "browser-page": {
+      "close-pane": "Fechar painel",
+      "column-view": "Visualização em colunas",
+      "could-not-open-file": "Não foi possível abrir o arquivo: {error}",
+      "file-selection-could-not-be-copied": "Não foi possível copiar a seleção de arquivos para a área de transferência.",
+      "folders-first": "Pastas primeiro",
+      "grid-view": "Visualização em grade",
+      "hidden-last": "Ocultos por último",
+      "largest-first": "maiores primeiro",
+      "list-view": "Visualização em lista",
+      "new-folder": "Nova pasta...",
+      "newest-first": "mais recentes primeiro",
+      "oldest-first": "mais antigos primeiro",
+      "pattern": "Padrão",
+      "select": "Selecionar",
+      "select-by-pattern": "Selecionar por padrão",
+      "selected-paths-exceed-clipboard-text": "Os caminhos selecionados excedem o limite de texto da área de transferência.",
+      "selecting": "Selecionando...",
+      "selection-changed-open-menu-again": "A seleção mudou. Abra o menu novamente.",
+      "smallest-first": "menores primeiro",
+      "sort-files": "Ordenar arquivos",
+      "this-folder": "Esta pasta",
+      "to-z": "A a Z"
+    }
+  }
+}

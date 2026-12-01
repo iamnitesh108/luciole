@@ -235,7 +235,7 @@ std::unique_ptr<Node> FileChooserSession::attach(
   const bool folders = m_request.directory || m_request.mode == luciole::FileChooserMode::SaveFiles;
   page.browser().model().setSingleSelection(!m_request.multiple || saving());
   if (auto filter = entryFilter(folders, activeFilter())) {
-    page.browser().model().setEntryFilter(std::move(filter));
+    page.setEntryFilter(filter);
   }
 
   auto footer = ui::row(
@@ -513,7 +513,7 @@ const luciole::FileFilter* FileChooserSession::activeFilter() const noexcept {
 void FileChooserSession::applyActiveFilter(std::size_t index) {
   m_activeFilter = index;
   const bool folders = m_request.directory || m_request.mode == luciole::FileChooserMode::SaveFiles;
-  m_page->browser().model().setEntryFilter(entryFilter(folders, activeFilter()));
+  m_page->setEntryFilter(entryFilter(folders, activeFilter()));
 }
 
 void FileChooserSession::save() {
