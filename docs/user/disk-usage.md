@@ -20,7 +20,7 @@ The list on the left ranks the items in the current folder by size. The chart on
 
 Sizes are the disk space actually used, so sparse files count only their written parts and hardlinked files count once, under the alphabetically first of their paths. The scan stays on the folder's file system and skips anything mounted inside it. The footer reports skipped mounts, unreadable items and items that changed during the scan.
 
-A scan covers up to 2 million items. **Settings → Views → Disk Usage Limit** raises or lowers this, or removes it with **No Limit**; a folder with more items shows a partial result and the footer says the limit was reached. Every scanned item stays in memory while the view is open, roughly 100 bytes each.
+A scan covers up to 2 million items. **Settings → Views → Disk Usage Limit** raises or lowers this, or removes it with **No Limit**; a folder with more items shows a partial result and the footer says the limit was reached. Every scanned item stays in memory while the view is open, roughly 70 bytes each.
 
 ## Move around
 

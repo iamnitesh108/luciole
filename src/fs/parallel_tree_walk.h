@@ -119,7 +119,8 @@ namespace luciole {
     void schedule(WalkThread& thread, FolderTask task);
     // Lists shared folders on this thread too, until none are left and no thread can share more.
     void drain(WalkThread& thread);
-    // Stops and joins the helpers, then rethrows anything but a file error that one of them hit.
+    // Stops and joins the helpers and frees what only listing needed, then rethrows anything but a file error that
+    // one of them hit.
     void finish();
     // Helper thread states, complete once finish() returned.
     const std::vector<std::unique_ptr<WalkThread>>& helperThreads() const { return m_helperThreads; }

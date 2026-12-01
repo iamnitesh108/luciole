@@ -59,12 +59,13 @@ namespace {
     for (std::uint32_t i = 0; i < tree.nodes.size(); ++i) {
       const auto& node = tree.nodes[i];
       TEST_CHECK(i == 0 || node.parent < i);
-      references += node.childCount;
-      for (std::uint32_t c = 0; c < node.childCount; ++c) {
-        const auto child = tree.children[node.firstChild + c];
-        TEST_CHECK(tree.nodes[child].parent == i);
+      const auto children = tree.childrenOf(i);
+      TEST_CHECK(node.directory() || children.empty());
+      references += children.size();
+      for (std::size_t c = 0; c < children.size(); ++c) {
+        TEST_CHECK(tree.nodes[children[c]].parent == i);
         if (c > 0) {
-          TEST_CHECK(tree.nodes[tree.children[node.firstChild + c - 1]].bytes >= tree.nodes[child].bytes);
+          TEST_CHECK(tree.nodes[children[c - 1]].bytes >= tree.nodes[children[c]].bytes);
         }
       }
     }
@@ -119,6 +120,8 @@ namespace {
     if (restricted) {
       TEST_CHECK(snap.unavailable >= 1);
       TEST_CHECK(snap.partial());
+      const auto unreadable = snap.tree->findLocation(rootLoc.child("unreadable"));
+      TEST_CHECK(unreadable && snap.tree->folderOf(*unreadable)->unreadable);
     }
 
     // Hardlink must be counted once: big/ bytes must be < 2 * payloadAllocated (actually payload + dir blocks).
@@ -133,13 +136,12 @@ namespace {
     TEST_CHECK(snap.tree->nodes[*sparseIdx].bytes == 0);
 
     // Root children must be sorted descending by bytes, with "big" first.
-    const auto& rootNode = snap.tree->nodes[0];
-    TEST_CHECK(rootNode.childCount >= 3);
-    const auto firstChild = snap.tree->children[rootNode.firstChild];
-    TEST_CHECK(snap.tree->nodes[firstChild].name == "big");
-    for (std::uint32_t i = 1; i < rootNode.childCount; ++i) {
-      const auto prev = snap.tree->children[rootNode.firstChild + i - 1];
-      const auto curr = snap.tree->children[rootNode.firstChild + i];
+    const auto rootChildren = snap.tree->childrenOf(0);
+    TEST_CHECK(rootChildren.size() >= 3);
+    TEST_CHECK(snap.tree->nodes[rootChildren[0]].name() == "big");
+    for (std::size_t i = 1; i < rootChildren.size(); ++i) {
+      const auto prev = rootChildren[i - 1];
+      const auto curr = rootChildren[i];
       TEST_CHECK(snap.tree->nodes[prev].bytes >= snap.tree->nodes[curr].bytes);
     }
 
@@ -176,18 +178,20 @@ namespace {
     // Root plus three files is four items: an exact fit is not reported as limited, one fewer is.
     const auto exact = luciole::walkDiskUsage(rootLoc, {}, [](const auto&) {}, {.items = 4});
     TEST_CHECK(exact.phase == DiskUsagePhase::Complete && !exact.limited);
-    TEST_CHECK(exact.tree->nodes[0].childCount == 3);
+    TEST_CHECK(exact.tree->childrenOf(0).size() == 3);
     const auto cut = luciole::walkDiskUsage(rootLoc, {}, [](const auto&) {}, {.items = 3});
     TEST_CHECK(cut.limited);
-    TEST_CHECK(cut.tree->nodes[0].childCount == 2);
+    TEST_CHECK(cut.tree->childrenOf(0).size() == 2);
 
     // Symlinks are listed but are not files.
     fs::create_directories(dir / "sub");
     std::ofstream(dir / "sub" / "d.bin") << std::string(4096, 'y');
     fs::create_symlink("a.bin", dir / "link");
     const auto snap = luciole::walkDiskUsage(rootLoc, {}, [](const auto&) {});
-    TEST_CHECK(snap.files == 4 && snap.tree->nodes[0].files == 4);
-    TEST_CHECK(snap.tree->nodes[0].folders == 1);
+    TEST_CHECK(snap.files == 4 && snap.tree->folderOf(0)->files == 4);
+    TEST_CHECK(snap.tree->folderOf(0)->folders == 1);
+    TEST_CHECK(snap.tree->folderOf(*snap.tree->findLocation(rootLoc.child("sub")))->files == 1);
+    TEST_CHECK(snap.tree->folderOf(*snap.tree->findLocation(rootLoc.child("link"))) == nullptr);
 
     checkTreeShape(*snap.tree);
   }

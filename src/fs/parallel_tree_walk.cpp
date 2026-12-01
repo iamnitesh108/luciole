@@ -52,6 +52,11 @@ luciole::ParallelTreeWalk::~ParallelTreeWalk() {
 
 void luciole::ParallelTreeWalk::finish() {
   stopHelpers();
+  // Only listing needs these; the caller may still build large results after this returns.
+  m_directories = {};
+  for (const auto& thread : m_helperThreads) {
+    thread->m_buffers.clear();
+  }
   if (m_failure) {
     std::rethrow_exception(m_failure);
   }
