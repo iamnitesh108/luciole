@@ -18,9 +18,6 @@ namespace {
     std::mutex mutex;
     luciole::DiskUsageSnapshot value;
   };
-} // namespace
-
-namespace {
   constexpr std::size_t kNameBlockBytes = 64 * 1024;
   using NameLength = std::uint16_t;
 } // namespace
