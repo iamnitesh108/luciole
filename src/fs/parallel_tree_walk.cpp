@@ -4,9 +4,6 @@
 #include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
-#include <linux/ioprio.h>
-#include <sys/resource.h>
-#include <sys/syscall.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -20,9 +17,6 @@ namespace {
   constexpr unsigned kMaxPerCoreThreads = 8;
   // On a cold cache most threads wait for metadata reads; past two per logical CPU, solid-state storage gains little.
   constexpr unsigned kMaxOverlapThreads = 32;
-  // Background CPU priority for helper threads; the I/O level is the lowest of the normal best-effort class.
-  constexpr int kBackgroundNice = 10;
-  constexpr int kBackgroundIoLevel = 7;
   // Same size glibc's readdir() uses, but reused per depth instead of allocated per folder.
   constexpr std::size_t kListingBufferBytes = 32 * 1024;
 
@@ -37,19 +31,6 @@ namespace {
       return std::min(logical * 2, kMaxOverlapThreads);
     }
     return 1;
-  }
-
-  // Best effort: a thread the system refuses to lower only competes a little more with other programs.
-  void runInBackground() {
-    const auto thread = static_cast<id_t>(::gettid());
-    errno = 0;
-    const int nice = ::getpriority(PRIO_PROCESS, thread);
-    if (errno == 0 && nice < kBackgroundNice) {
-      static_cast<void>(::setpriority(PRIO_PROCESS, thread, kBackgroundNice));
-    }
-    static_cast<void>(
-        ::syscall(SYS_ioprio_set, IOPRIO_WHO_PROCESS, thread, IOPRIO_PRIO_VALUE(IOPRIO_CLASS_BE, kBackgroundIoLevel))
-    );
   }
 } // namespace
 
@@ -85,7 +66,8 @@ luciole::ParallelTreeWalk::~ParallelTreeWalk() {
 
 void luciole::ParallelTreeWalk::finish() {
   stopHelpers();
-  // Only listing needs these; the caller may still build large results after this returns.
+  // Only listing needs these; the caller may still build large results after this returns. The calling thread's
+  // buffers belong to the caller and stay until it goes away.
   m_directories = {};
   for (const auto& thread : m_helperThreads) {
     thread->m_buffers.clear();
@@ -250,9 +232,6 @@ void luciole::ParallelTreeWalk::drain(WalkThread& thread) {
 
 // A helper drains each root's stack and then waits for the next root, until the walk ends.
 void luciole::ParallelTreeWalk::help(WalkThread& thread) {
-  if (m_limits.threads == WalkThreads::OverlapDiskReads) {
-    runInBackground();
-  }
   try {
     std::unique_lock lock(m_queueMutex);
     while (!m_finished) {

@@ -297,8 +297,8 @@ namespace {
       return nodes[a].name() < nodes[b].name();
     }
 
-    // Counts each hard-linked file once, under the alphabetically first of its paths, so the same tree always puts
-    // the size in the same place whichever thread reached a name first.
+    // Counts each hard-linked file once, under the first of its paths when compared name by name in byte order, so
+    // the same tree always puts the size in the same place whichever thread reached a name first.
     void settleHardLinks(Nodes& nodes) {
       std::ranges::sort(m_links, {}, &LinkedName::inode);
       for (auto first = m_links.begin(); first != m_links.end();) {

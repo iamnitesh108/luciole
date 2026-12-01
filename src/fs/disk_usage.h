@@ -172,7 +172,8 @@ namespace luciole {
     std::uint64_t folders = 0;
     std::uint64_t unavailable = 0;
     std::uint64_t skippedMounts = 0;
-    // Folders renamed or replaced while they were listed, so the tree may not match the disk.
+    // Folders renamed, replaced or changed (items added or removed) while they were listed, so the tree may not match
+    // the disk.
     std::uint64_t changed = 0;
     bool limited = false;
     bool overflow = false;
@@ -192,7 +193,7 @@ namespace luciole {
 
   // Read-only native disk usage scanner for the Disk Usage overlay.
   // Measures allocated disk space (st_blocks * 512), deduplicating hardlinks and staying on one filesystem.
-  // A large tree is scanned on up to one thread per physical core.
+  // A large tree is scanned on several threads: more on solid-state storage, where they overlap disk reads.
   class DiskUsageService {
   public:
     DiskUsageService();

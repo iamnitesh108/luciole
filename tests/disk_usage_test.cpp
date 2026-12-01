@@ -235,7 +235,7 @@ namespace {
       TEST_CHECK(snap.bytes == expected && snap.tree->nodes[0].bytes == expected);
       TEST_CHECK(snap.tree->nodes.size() == 1 + (kFolders * (2 + kFiles)) + 7);
       checkTreeShape(*snap.tree);
-      // The alphabetically first path holds the size, whichever thread reached a name first.
+      // The first path in byte order holds the size, whichever thread reached a name first.
       const auto owner = snap.tree->findLocation(rootLoc.child("d00").child("inner").child("linked"));
       const auto second = snap.tree->findLocation(rootLoc.child("d31").child("linked"));
       const auto third = snap.tree->findLocation(rootLoc.child("d63").child("linked"));

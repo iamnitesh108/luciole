@@ -98,10 +98,11 @@ namespace luciole {
   enum class WalkThreads : std::uint8_t {
     // One thread, so a network server sees no burst of requests.
     One,
-    // One per physical core. On a warm cache this is as fast as more threads, without their extra CPU time.
+    // Half the logical CPUs (one per physical core with SMT), at most 8. On a warm cache this is as fast as more
+    // threads, without their extra CPU time.
     PerCore,
-    // Two per logical CPU, so solid-state storage stays busy while threads wait for metadata reads on a cold cache.
-    // The extra threads run at background CPU and I/O priority, so other programs come first.
+    // Two per logical CPU, at most 32, so solid-state storage stays busy while threads wait for metadata reads on a
+    // cold cache.
     OverlapDiskReads,
   };
 
@@ -129,8 +130,8 @@ namespace luciole {
     void schedule(WalkThread& thread, FolderTask task);
     // Lists shared folders on this thread too, until none are left and no thread can share more.
     void drain(WalkThread& thread);
-    // Stops and joins the helpers and frees what only listing needed, then rethrows anything but a file error that
-    // one of them hit.
+    // Stops and joins the helpers and frees what only their listing needed, then rethrows anything but a file error
+    // that one of them hit.
     void finish();
     // Helper thread states, complete once finish() returned.
     const std::vector<std::unique_ptr<WalkThread>>& helperThreads() const { return m_helperThreads; }
