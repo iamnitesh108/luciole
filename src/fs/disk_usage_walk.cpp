@@ -3,6 +3,7 @@
 #include "fs/file_error.h"
 #include "fs/parallel_tree_walk.h"
 #include "fs/posix_fd.h"
+#include "fs/storage_kind.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
@@ -79,10 +80,13 @@ namespace {
   public:
     Walker(
         luciole::Location root, const luciole::CancelToken& token,
-        const std::function<void(const luciole::DiskUsageSnapshot&)>& progress, luciole::DiskUsageLimits limits
+        const std::function<void(const luciole::DiskUsageSnapshot&)>& progress, luciole::DiskUsageLimits limits,
+        luciole::WalkThreads threads
     )
         : m_root(std::move(root)), m_token(token), m_progress(progress),
-          m_walk(*this, token, {.items = std::min(limits.items, kMaxNodes), .depth = limits.depth}) {
+          m_walk(
+              *this, token, {.items = std::min(limits.items, kMaxNodes), .depth = limits.depth, .threads = threads}
+          ) {
       m_result.root = m_root;
       m_result.phase = luciole::DiskUsagePhase::Running;
     }
@@ -393,5 +397,10 @@ luciole::DiskUsageSnapshot luciole::walkDiskUsage(
     const Location& root, const CancelToken& token, const std::function<void(const DiskUsageSnapshot&)>& progress,
     DiskUsageLimits limits
 ) {
-  return Walker(root, token, progress, limits).run();
+  // Someone is waiting for this scan, so on solid-state storage it uses enough threads to keep the disk busy on a
+  // cold cache. A spinning disk would seek between them instead, and unknown storage keeps the usual count.
+  const auto path = root.nativePath();
+  const auto threads =
+      path && storageKind(*path) == StorageKind::SolidState ? WalkThreads::OverlapDiskReads : WalkThreads::PerCore;
+  return Walker(root, token, progress, limits, threads).run();
 }

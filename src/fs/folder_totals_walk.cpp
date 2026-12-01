@@ -50,7 +50,10 @@ namespace {
         : m_roots(std::move(roots)), m_token(token), m_progress(progress), m_limits(limits),
           m_walk(
               *this, token,
-              {.items = limits.items, .depth = limits.depth, .deadline = limits.deadline, .parallel = limits.parallel}
+              {.items = limits.items,
+               .depth = limits.depth,
+               .deadline = limits.deadline,
+               .threads = limits.parallel ? luciole::WalkThreads::PerCore : luciole::WalkThreads::One}
           ) {
       std::ranges::stable_sort(m_roots, {}, [](const auto& entry) { return entry.location().uri().size(); });
       for (const auto& root : m_roots) {

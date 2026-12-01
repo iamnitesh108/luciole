@@ -94,18 +94,28 @@ namespace luciole {
     ~TreeWalkVisitor() = default;
   };
 
+  // How many threads list a large tree.
+  enum class WalkThreads : std::uint8_t {
+    // One thread, so a network server sees no burst of requests.
+    One,
+    // One per physical core. On a warm cache this is as fast as more threads, without their extra CPU time.
+    PerCore,
+    // Two per logical CPU, so solid-state storage stays busy while threads wait for metadata reads on a cold cache.
+    // The extra threads run at background CPU and I/O priority, so other programs come first.
+    OverlapDiskReads,
+  };
+
   struct ParallelTreeWalkLimits {
     std::size_t items = std::numeric_limits<std::size_t>::max();
     std::size_t depth = 128;
     // Reaching it stops the walk like the item limit does; unset walks without a time bound.
     std::optional<std::chrono::steady_clock::time_point> deadline = std::nullopt;
-    // Lists a large tree on several threads; one thread keeps a network server from seeing a burst.
-    bool parallel = true;
+    WalkThreads threads = WalkThreads::PerCore;
   };
 
   // Lists a local tree with one fstatat() per entry; folders are opened once and listed with getdents64(). Folders
-  // past the first few thousand items go to a shared stack that helper threads drain, like diskus and gdu, on up to
-  // one thread per physical core. The visitor decides what each entry means and which folders to schedule.
+  // past the first few thousand items go to a shared stack that helper threads drain, like diskus and gdu. The
+  // visitor decides what each entry means and which folders to schedule.
   class ParallelTreeWalk {
   public:
     ParallelTreeWalk(TreeWalkVisitor& visitor, const CancelToken& token, ParallelTreeWalkLimits limits);

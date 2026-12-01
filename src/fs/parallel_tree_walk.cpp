@@ -4,6 +4,9 @@
 #include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/ioprio.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -14,10 +17,40 @@ namespace {
   constexpr std::size_t kMaxQueuedFolders = 256;
   // Warm trees are bound by kernel CPU time. One thread per physical core (half the SMT siblings) keeps the total
   // CPU time of a single-threaded walk; more threads mostly add lock contention in the kernel.
-  constexpr unsigned kMaxThreads = 8;
-  unsigned walkThreads() { return std::clamp(std::thread::hardware_concurrency() / 2, 1U, kMaxThreads); }
+  constexpr unsigned kMaxPerCoreThreads = 8;
+  // On a cold cache most threads wait for metadata reads; past two per logical CPU, solid-state storage gains little.
+  constexpr unsigned kMaxOverlapThreads = 32;
+  // Background CPU priority for helper threads; the I/O level is the lowest of the normal best-effort class.
+  constexpr int kBackgroundNice = 10;
+  constexpr int kBackgroundIoLevel = 7;
   // Same size glibc's readdir() uses, but reused per depth instead of allocated per folder.
   constexpr std::size_t kListingBufferBytes = 32 * 1024;
+
+  unsigned walkThreads(luciole::WalkThreads threads) {
+    const auto logical = std::max(std::thread::hardware_concurrency(), 1U);
+    switch (threads) {
+    case luciole::WalkThreads::One:
+      return 1;
+    case luciole::WalkThreads::PerCore:
+      return std::clamp(logical / 2, 1U, kMaxPerCoreThreads);
+    case luciole::WalkThreads::OverlapDiskReads:
+      return std::min(logical * 2, kMaxOverlapThreads);
+    }
+    return 1;
+  }
+
+  // Best effort: a thread the system refuses to lower only competes a little more with other programs.
+  void runInBackground() {
+    const auto thread = static_cast<id_t>(::gettid());
+    errno = 0;
+    const int nice = ::getpriority(PRIO_PROCESS, thread);
+    if (errno == 0 && nice < kBackgroundNice) {
+      static_cast<void>(::setpriority(PRIO_PROCESS, thread, kBackgroundNice));
+    }
+    static_cast<void>(
+        ::syscall(SYS_ioprio_set, IOPRIO_WHO_PROCESS, thread, IOPRIO_PRIO_VALUE(IOPRIO_CLASS_BE, kBackgroundIoLevel))
+    );
+  }
 } // namespace
 
 bool luciole::sameFolderStamp(const struct stat& a, const struct stat& b) {
@@ -43,7 +76,7 @@ std::size_t luciole::ParallelTreeWalk::DirectoryKeyHash::operator()(const std::p
 luciole::ParallelTreeWalk::ParallelTreeWalk(
     TreeWalkVisitor& visitor, const CancelToken& token, ParallelTreeWalkLimits limits
 )
-    : m_visitor(visitor), m_token(token), m_limits(limits), m_maxHelpers(limits.parallel ? walkThreads() - 1 : 0) {}
+    : m_visitor(visitor), m_token(token), m_limits(limits), m_maxHelpers(walkThreads(limits.threads) - 1) {}
 
 luciole::ParallelTreeWalk::~ParallelTreeWalk() {
   m_failed.store(true);
@@ -217,6 +250,9 @@ void luciole::ParallelTreeWalk::drain(WalkThread& thread) {
 
 // A helper drains each root's stack and then waits for the next root, until the walk ends.
 void luciole::ParallelTreeWalk::help(WalkThread& thread) {
+  if (m_limits.threads == WalkThreads::OverlapDiskReads) {
+    runInBackground();
+  }
   try {
     std::unique_lock lock(m_queueMutex);
     while (!m_finished) {
