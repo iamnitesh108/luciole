@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <glib.h>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <type_traits>
@@ -190,6 +191,7 @@ struct luciole::DiskUsageService::State : std::enable_shared_from_this<State> {
   std::shared_ptr<Progress> progress;
   std::function<void()> changed;
   NetworkFilesystemCheck check;
+  std::size_t itemLimit = std::numeric_limits<std::size_t>::max();
   GSource* timer = nullptr;
   std::uint64_t serial = 0;
   bool alive = true;
@@ -276,7 +278,8 @@ bool luciole::DiskUsageService::start(const Location& root) {
 
   runJob<DiskUsageSnapshot>(
       state->cancel,
-      [root, token = state->cancel, progress = state->progress, check = state->check] mutable {
+      [root, token = state->cancel, progress = state->progress, check = state->check,
+       items = state->itemLimit] mutable {
         const auto native = root.nativePath();
         if (check && native && check(*native)) {
           DiskUsageSnapshot unsupported;
@@ -289,10 +292,14 @@ bool luciole::DiskUsageService::start(const Location& root) {
           }
           return unsupported;
         }
-        return walkDiskUsage(root, token, [progress](const DiskUsageSnapshot& value) {
-          const std::scoped_lock lock(progress->mutex);
-          progress->value = value;
-        });
+        return walkDiskUsage(
+            root, token,
+            [progress](const DiskUsageSnapshot& value) {
+              const std::scoped_lock lock(progress->mutex);
+              progress->value = value;
+            },
+            {.items = items}
+        );
       },
       [state, serial = state->serial](auto reply) {
         if (!state->alive || state->serial != serial) {
@@ -346,3 +353,5 @@ void luciole::DiskUsageService::setChangedCallback(std::function<void()> changed
 void luciole::DiskUsageService::setNetworkFilesystemCheck(NetworkFilesystemCheck check) {
   m_state->check = std::move(check);
 }
+
+void luciole::DiskUsageService::setItemLimit(std::size_t items) { m_state->itemLimit = items; }

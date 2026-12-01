@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <print>
 #include <set>
 #include <string>
@@ -281,6 +282,16 @@ namespace {
     TEST_CHECK(service.snapshot().phase == DiskUsagePhase::Complete);
     TEST_CHECK(service.snapshot().tree != nullptr);
     TEST_CHECK(notifications > 0);
+
+    // The item limit set before a start caps that scan; lifting it scans the whole folder again.
+    service.setItemLimit(2);
+    TEST_CHECK(service.start(luciole::Location::fromPath(dir.native())));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().limited && service.snapshot().tree->nodes.size() == 2);
+    service.setItemLimit(std::numeric_limits<std::size_t>::max());
+    TEST_CHECK(service.start(luciole::Location::fromPath(dir.native())));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(!service.snapshot().limited && service.snapshot().tree->nodes.size() == 3);
   }
 } // namespace
 

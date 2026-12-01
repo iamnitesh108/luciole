@@ -122,6 +122,8 @@ namespace luciole {
     const DiskUsageSnapshot& snapshot() const;
     void setChangedCallback(std::function<void()> changed);
     void setNetworkFilesystemCheck(NetworkFilesystemCheck check);
+    // Items scanned before the result is marked limited; applies from the next start.
+    void setItemLimit(std::size_t items);
 
   private:
     struct State;
