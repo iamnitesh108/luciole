@@ -5,8 +5,11 @@
 #include "i18n/i18n.h"
 
 #include <algorithm>
+#include <bit>
 #include <glib.h>
 #include <mutex>
+#include <new>
+#include <type_traits>
 #include <utility>
 
 namespace {
@@ -16,6 +19,80 @@ namespace {
   };
 } // namespace
 
+// Blocks are raw storage released without running destructors.
+static_assert(std::is_trivially_destructible_v<luciole::DiskUsageNode>);
+
+luciole::DiskUsageNodes::DiskUsageNodes(std::initializer_list<DiskUsageNode> nodes) {
+  std::size_t index = 0;
+  for (const auto& node : nodes) {
+    store(index++, node);
+  }
+  m_size = index;
+}
+
+luciole::DiskUsageNodes::DiskUsageNodes(DiskUsageNodes&& other) noexcept { *this = std::move(other); }
+
+luciole::DiskUsageNodes& luciole::DiskUsageNodes::operator=(DiskUsageNodes&& other) noexcept {
+  if (this != &other) {
+    release();
+    for (unsigned block = 0; block < kBlockCount; ++block) {
+      m_blocks[block].store(other.m_blocks[block].exchange(nullptr));
+    }
+    m_size = std::exchange(other.m_size, 0);
+  }
+  return *this;
+}
+
+luciole::DiskUsageNodes::~DiskUsageNodes() { release(); }
+
+void luciole::DiskUsageNodes::release() {
+  for (auto& block : m_blocks) {
+    ::operator delete(block.exchange(nullptr));
+  }
+  m_size = 0;
+}
+
+namespace {
+  struct BlockSlot {
+    unsigned block;
+    std::size_t offset;
+  };
+  // Block b holds 2^(first + b) nodes, so the first block stays small and 32-bit indices need few blocks.
+  BlockSlot blockSlot(std::size_t index, unsigned firstBits) {
+    const auto shifted = static_cast<std::uint64_t>(index) + (std::uint64_t{1} << firstBits);
+    const auto block = static_cast<unsigned>(std::bit_width(shifted)) - 1 - firstBits;
+    return {block, static_cast<std::size_t>(shifted - (std::uint64_t{1} << (firstBits + block)))};
+  }
+} // namespace
+
+luciole::DiskUsageNode& luciole::DiskUsageNodes::operator[](std::size_t index) {
+  const auto slot = blockSlot(index, kFirstBlockBits);
+  return m_blocks[slot.block].load(std::memory_order_relaxed)[slot.offset];
+}
+
+const luciole::DiskUsageNode& luciole::DiskUsageNodes::operator[](std::size_t index) const {
+  const auto slot = blockSlot(index, kFirstBlockBits);
+  return m_blocks[slot.block].load(std::memory_order_relaxed)[slot.offset];
+}
+
+void luciole::DiskUsageNodes::store(std::size_t index, const DiskUsageNode& node) {
+  const auto slot = blockSlot(index, kFirstBlockBits);
+  auto& block = m_blocks[slot.block];
+  auto* nodes = block.load(std::memory_order_acquire);
+  if (nodes == nullptr) {
+    // Untouched pages of a large block stay unbacked, so a scan that ends early never pays for the rest.
+    auto* fresh = static_cast<DiskUsageNode*>(
+        ::operator new((std::size_t{1} << (kFirstBlockBits + slot.block)) * sizeof(DiskUsageNode))
+    );
+    if (block.compare_exchange_strong(nodes, fresh, std::memory_order_acq_rel)) {
+      nodes = fresh;
+    } else {
+      ::operator delete(fresh);
+    }
+  }
+  new (nodes + slot.offset) DiskUsageNode(node);
+}
+
 luciole::Location luciole::DiskUsageTree::locationOf(std::uint32_t index) const {
   if (nodes.empty() || index >= nodes.size()) {
     return root;
@@ -23,7 +100,7 @@ luciole::Location luciole::DiskUsageTree::locationOf(std::uint32_t index) const 
   const auto chain = pathIndices(index);
   Location current = root;
   for (std::size_t i = 1; i < chain.size(); ++i) {
-    current = current.child(nodes[chain[i]].name);
+    current = current.child(std::string(nodes[chain[i]].name));
   }
   return current;
 }
@@ -148,6 +225,7 @@ struct luciole::DiskUsageService::State : std::enable_shared_from_this<State> {
         || next.folders != snapshot.folders
         || next.unavailable != snapshot.unavailable
         || next.skippedMounts != snapshot.skippedMounts
+        || next.changed != snapshot.changed
         || next.tree != snapshot.tree
         || next.error != snapshot.error) {
       snapshot = std::move(next);

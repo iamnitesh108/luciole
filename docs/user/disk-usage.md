@@ -18,7 +18,7 @@ It works on local folders. Trash, Recent and network folders cannot be analyzed.
 
 The list on the left ranks the items in the current folder by size. The chart on the right shows the same items as a **Treemap** of nested boxes or as a **Sunburst** of rings; switch between them at the top. Small items are grouped into one box or ring segment.
 
-Sizes are the disk space actually used, so sparse files count only their written parts and hardlinked files count once. The scan stays on the folder's file system and skips anything mounted inside it. The footer reports skipped mounts and unreadable items.
+Sizes are the disk space actually used, so sparse files count only their written parts and hardlinked files count once, under the alphabetically first of their paths. The scan stays on the folder's file system and skips anything mounted inside it. The footer reports skipped mounts, unreadable items and items that changed during the scan.
 
 ## Move around
 

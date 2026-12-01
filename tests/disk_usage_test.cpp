@@ -5,14 +5,17 @@
 #include <chrono>
 #include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <glib.h>
 #include <print>
+#include <set>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 
 namespace {
   namespace fs = std::filesystem;
@@ -32,6 +35,39 @@ namespace {
     struct stat st{};
     TEST_CHECK(::lstat(path.c_str(), &st) == 0);
     return st.st_blocks > 0 ? static_cast<std::uint64_t>(st.st_blocks) * 512ULL : 0ULL;
+  }
+
+  // Allocated bytes of a tree as du counts them: every entry once, each hard-linked file once.
+  std::uint64_t duBytes(const fs::path& root) {
+    std::set<std::pair<dev_t, ino_t>> seen;
+    std::uint64_t total = fileBlocksBytes(root);
+    for (const auto& item : fs::recursive_directory_iterator(root)) {
+      struct stat st{};
+      TEST_CHECK(::lstat(item.path().c_str(), &st) == 0);
+      if (st.st_nlink > 1 && !S_ISDIR(st.st_mode) && !seen.emplace(st.st_dev, st.st_ino).second) {
+        continue;
+      }
+      total += fileBlocksBytes(item.path());
+    }
+    return total;
+  }
+
+  // Every non-root node is one child reference, numbered after its folder; child lists are sorted and point back.
+  void checkTreeShape(const luciole::DiskUsageTree& tree) {
+    std::size_t references = 0;
+    for (std::uint32_t i = 0; i < tree.nodes.size(); ++i) {
+      const auto& node = tree.nodes[i];
+      TEST_CHECK(i == 0 || node.parent < i);
+      references += node.childCount;
+      for (std::uint32_t c = 0; c < node.childCount; ++c) {
+        const auto child = tree.children[node.firstChild + c];
+        TEST_CHECK(tree.nodes[child].parent == i);
+        if (c > 0) {
+          TEST_CHECK(tree.nodes[tree.children[node.firstChild + c - 1]].bytes >= tree.nodes[child].bytes);
+        }
+      }
+    }
+    TEST_CHECK(references + 1 == tree.nodes.size() && tree.children.size() == references);
   }
 
   void testWalkerBasics(const fs::path& root) {
@@ -152,21 +188,75 @@ namespace {
     TEST_CHECK(snap.files == 4 && snap.tree->nodes[0].files == 4);
     TEST_CHECK(snap.tree->nodes[0].folders == 1);
 
-    // Every non-root node is exactly one child reference, each child list is sorted by size and points back.
-    const auto& tree = *snap.tree;
-    std::size_t references = 0;
-    for (std::uint32_t i = 0; i < tree.nodes.size(); ++i) {
-      const auto& node = tree.nodes[i];
-      references += node.childCount;
-      for (std::uint32_t c = 0; c < node.childCount; ++c) {
-        const auto child = tree.children[node.firstChild + c];
-        TEST_CHECK(tree.nodes[child].parent == i);
-        if (c > 0) {
-          TEST_CHECK(tree.nodes[tree.children[node.firstChild + c - 1]].bytes >= tree.nodes[child].bytes);
-        }
+    checkTreeShape(*snap.tree);
+  }
+
+  // Past the first few thousand items, folders are scanned on helper threads; totals, the item limit and the
+  // owner of a hard-linked file stay the same on every run.
+  void testParallelTree(const fs::path& root) {
+    const auto dir = root / "wide";
+    constexpr int kFolders = 64;
+    constexpr int kFiles = 100;
+    for (int folder = 0; folder < kFolders; ++folder) {
+      const auto nested = dir / std::format("d{:02}", folder) / "inner";
+      fs::create_directories(nested);
+      for (int file = 0; file < kFiles; ++file) {
+        std::ofstream(nested / std::to_string(file)) << std::string(file * 97, 'x');
       }
     }
-    TEST_CHECK(references == tree.nodes.size() - 1 && tree.children.size() == references);
+    std::ofstream(dir / "d63" / "linked") << std::string(64 * 1024, 'L');
+    fs::create_hard_link(dir / "d63" / "linked", dir / "d31" / "linked");
+    fs::create_hard_link(dir / "d63" / "linked", dir / "d00" / "inner" / "linked");
+    // Two names each, created in opposite orders, so listing order disagrees with name order for at least one pair.
+    std::ofstream(dir / "pairs-b1") << std::string(8192, 'b');
+    fs::create_hard_link(dir / "pairs-b1", dir / "pairs-a1");
+    std::ofstream(dir / "pairs-a2") << std::string(8192, 'a');
+    fs::create_hard_link(dir / "pairs-a2", dir / "pairs-b2");
+    // Freshly written files can still change their allocated size until the filesystem writes them out.
+    ::sync();
+    const auto rootLoc = luciole::Location::fromPath(dir.native());
+    const auto expected = duBytes(dir);
+    const auto linkBytes = fileBlocksBytes(dir / "d63" / "linked");
+
+    for (int run = 0; run < 5; ++run) {
+      std::uint64_t previous = 0;
+      bool monotonic = true;
+      const auto snap = luciole::walkDiskUsage(rootLoc, {}, [&](const auto& progress) {
+        monotonic = monotonic && progress.files >= previous;
+        previous = progress.files;
+      });
+      TEST_CHECK(monotonic && snap.phase == DiskUsagePhase::Complete && !snap.partial());
+      TEST_CHECK(snap.files == kFolders * kFiles + 7 && snap.folders == kFolders * 2);
+      TEST_CHECK(snap.bytes == expected && snap.tree->nodes[0].bytes == expected);
+      TEST_CHECK(snap.tree->nodes.size() == 1 + (kFolders * (2 + kFiles)) + 7);
+      checkTreeShape(*snap.tree);
+      // The alphabetically first path holds the size, whichever thread reached a name first.
+      const auto owner = snap.tree->findLocation(rootLoc.child("d00").child("inner").child("linked"));
+      const auto second = snap.tree->findLocation(rootLoc.child("d31").child("linked"));
+      const auto third = snap.tree->findLocation(rootLoc.child("d63").child("linked"));
+      TEST_CHECK(owner && second && third);
+      TEST_CHECK(snap.tree->nodes[*owner].bytes == linkBytes);
+      TEST_CHECK(snap.tree->nodes[*second].bytes == 0 && snap.tree->nodes[*third].bytes == 0);
+      for (const auto* pair : {"1", "2"}) {
+        const auto first = snap.tree->findLocation(rootLoc.child(std::string("pairs-a") + pair));
+        const auto last = snap.tree->findLocation(rootLoc.child(std::string("pairs-b") + pair));
+        TEST_CHECK(first && last && snap.tree->nodes[*first].bytes > 0 && snap.tree->nodes[*last].bytes == 0);
+      }
+    }
+
+    const auto limited = luciole::walkDiskUsage(rootLoc, {}, [](const auto&) {}, {.items = 5000});
+    TEST_CHECK(limited.limited && limited.partial() && limited.tree->nodes.size() == 5000);
+    checkTreeShape(*limited.tree);
+
+    luciole::CancelToken cancel;
+    const auto stopped = luciole::walkDiskUsage(rootLoc, cancel, [&](const auto& progress) {
+      if (progress.files >= 4500) {
+        cancel.cancel();
+      }
+    });
+    TEST_CHECK(stopped.phase == DiskUsagePhase::Cancelled && stopped.partial());
+    TEST_CHECK(stopped.tree && stopped.tree->nodes.size() < limited.tree->nodes.size() + 2000);
+    checkTreeShape(*stopped.tree);
   }
 
   void testServiceLifecycle(const fs::path& root) {
@@ -202,6 +292,7 @@ int main() {
   testWalkerBasics(base);
   testCancellationAndUnsupported(base);
   testLimitsCountsAndPacking(base);
+  testParallelTree(base);
   testServiceLifecycle(base);
 
   fs::remove_all(base);

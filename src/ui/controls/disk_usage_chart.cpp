@@ -331,7 +331,7 @@ void luciole::DiskUsageChart::rebuildTreemapNodes() {
     if (labelled(r)) {
       const std::string title = r.aggregated
           ? i18n::trp("ui.disk-usage-view.other-items", static_cast<std::int64_t>(r.aggregatedCount))
-          : m_tree->nodes[r.nodeIndex].name;
+          : std::string(m_tree->nodes[r.nodeIndex].name);
       tile->addChild(
           ui::label(
               {.out = &labels.name,

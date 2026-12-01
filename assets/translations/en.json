@@ -2243,6 +2243,7 @@
       "folders-count-plural": "{count} folders",
       "free-of-total": "{free} free of {total}",
       "item-limit-reached": "Item limit reached",
+      "items-changed-during-scan": "Items changed during the scan",
       "move-item-to-trash": "Move {name} to Trash",
       "move-to-trash": "Move to Trash",
       "open-folder": "Open Folder",

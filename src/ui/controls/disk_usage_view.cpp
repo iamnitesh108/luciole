@@ -238,7 +238,8 @@ public:
         colorSpecFromRole(selected ? ColorRole::OnPrimaryContainer : ColorRole::OnSurface)
     );
     w.name->setText(
-        node.unreadable ? std::format("{} ({})", node.name, i18n::tr("ui.disk-usage-view.unreadable")) : node.name
+        node.unreadable ? std::format("{} ({})", node.name, i18n::tr("ui.disk-usage-view.unreadable"))
+                        : std::string(node.name)
     );
     w.name->setFontWeight(node.directory ? FontWeight::Medium : FontWeight::Normal);
     w.size->setText(formatBytes(node.bytes));
@@ -836,7 +837,7 @@ void luciole::DiskUsageView::rebuildCrumbs() {
     const bool last = i + 1 == chain.size();
     m_crumbs->addChild(
         ui::button(
-            {.text = m_tree->nodes[idx].name,
+            {.text = std::string(m_tree->nodes[idx].name),
              .controlHeight = 28.0F,
              .variant = last ? ButtonVariant::Secondary : ButtonVariant::Ghost,
              .padding = Style::spaceXs,
@@ -921,6 +922,9 @@ void luciole::DiskUsageView::syncStatus() {
     }
     if (m_snapshot.limited) {
       notes.push_back(i18n::tr("ui.disk-usage-view.item-limit-reached"));
+    }
+    if (m_snapshot.changed > 0) {
+      notes.push_back(i18n::tr("ui.disk-usage-view.items-changed-during-scan"));
     }
     std::string combined;
     for (const auto& note : notes) {
