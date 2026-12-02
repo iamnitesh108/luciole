@@ -19,7 +19,7 @@ A fully completed batch rename or move selection is one action. Text fields keep
 
 ## Mounted network folders
 
-Copies from or to SFTP, SMB and WebDAV folders can be undone. So can moves inside one mounted SFTP server and account. Other remote moves, retries and partial jobs have no undo, except moves to Trash. See [network folders](network.md).
+Copies from or to SFTP, SMB and WebDAV folders can be undone. So can moves inside one mounted SFTP server and account. Other remote moves, retries and partial jobs have no undo. See [network folders](network.md).
 
 ## When undo is refused
 
