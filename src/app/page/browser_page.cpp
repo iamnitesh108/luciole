@@ -1729,6 +1729,7 @@ void BrowserPage::runAction(
       {Action::SortGroup, sort},
       {Action::SortPermissions, sort},
       {Action::SortLocation, sort},
+      {Action::SortItems, sort},
 
       {Action::Ascending, sort},
       {Action::Descending, sort},
@@ -1894,8 +1895,9 @@ void BrowserPage::sortAction(Action action) {
       : action == Action::SortGroup             ? luciole::SortField::Group
       : action == Action::SortPermissions       ? luciole::SortField::Permissions
       : action == Action::SortLocation          ? luciole::SortField::Location
+      : action == Action::SortItems             ? luciole::SortField::Items
 
-                                       : luciole::SortField::Modified;
+                                    : luciole::SortField::Modified;
   if (action == Action::Ascending || action == Action::Descending) {
     options.descending = action == Action::Descending;
   } else if (action == Action::FoldersFirst) {
@@ -2324,9 +2326,6 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     m_listAdapter.setFolderSizeEnabled(settings.calculateFolderSizes);
     m_preview.setFolderTotals(settings.calculateFolderSizes);
     m_browser.setFolderSizeEnabled(settings.calculateFolderSizes);
-    for (const auto& column : m_miller.columns()) {
-      column->browser->setFolderSizeEnabled(settings.calculateFolderSizes);
-    }
   }
   if (force || before.millerColumnWidth != settings.millerColumnWidth) {
     m_miller.defaultWidth = static_cast<float>(settings.millerColumnWidth);
@@ -2349,9 +2348,6 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
   }
   if (force || before.folderSizeLimit != settings.folderSizeLimit) {
     m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
-    for (const auto& column : m_miller.columns()) {
-      column->browser->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
-    }
     m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   }
   m_operations.setButtonMode(settings.operationsButton);

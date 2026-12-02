@@ -423,6 +423,27 @@ namespace {
     const auto& parent = columns.active();
     TEST_CHECK(parent.model().selection().selected.contains(entry(parent, fixture.path.filename().string())));
   }
+  // Columns never show the Size or Items column, so sorting by either there walks or counts no folder.
+  void columnsNeverWalkFolders() {
+    for (const auto field : {luciole::SortField::Size, luciole::SortField::Items}) {
+      Fixture fixture;
+      Pump pump;
+      BrowserController source({.field = field}, false);
+      source.setFolderSizeEnabled(true);
+      source.open(Location::fromPath((fixture.path / "a").native()));
+      pump.ready(source);
+      MillerColumns columns;
+      columns.start(source, false);
+      pump.loaded(columns);
+      const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+      pump.until([&] { return std::chrono::steady_clock::now() >= end; });
+      for (const auto& column : columns.columns()) {
+        for (const auto id : column->browser->model().rows()) {
+          TEST_CHECK(!column->browser->folderSize(id) && !column->browser->folderItems(id));
+        }
+      }
+    }
+  }
 } // namespace
 
 int main() {
@@ -435,6 +456,7 @@ int main() {
     historySearchAndReplacement();
     resourceBoundAndIndependentPanes();
     rootsAndUp();
+    columnsNeverWalkFolders();
     std::println("Miller column checks passed");
     return 0;
   } catch (const std::exception& error) {
