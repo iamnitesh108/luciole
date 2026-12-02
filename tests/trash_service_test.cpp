@@ -465,6 +465,7 @@ namespace {
                                       parent / "hard", parent / "broken", parent / "folder"};
     luciole::TrashService service;
     std::vector<luciole::Location> sources;
+    sources.reserve(paths.size());
     for (const auto& path : paths) {
       sources.push_back(location(path));
     }

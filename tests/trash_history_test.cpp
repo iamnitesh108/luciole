@@ -113,7 +113,7 @@ namespace {
     workspace.trash({fixture.at("drive")});
     const auto remove = [&](const fs::path& root) {
       bool done = false;
-      workspace.hub.prepareDriveRemoval(luciole::Location::fromPath(root.native()), [&](auto error) {
+      workspace.hub.prepareDriveRemoval(luciole::Location::fromPath(root.native()), [&](const auto& error) {
         TEST_CHECK(!error);
         done = true;
       });
