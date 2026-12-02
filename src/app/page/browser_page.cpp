@@ -2326,6 +2326,9 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     m_listAdapter.setFolderSizeEnabled(settings.calculateFolderSizes);
     m_preview.setFolderTotals(settings.calculateFolderSizes);
     m_browser.setFolderSizeEnabled(settings.calculateFolderSizes);
+    for (const auto& column : m_miller.columns()) {
+      column->browser->setFolderSizeEnabled(settings.calculateFolderSizes);
+    }
   }
   if (force || before.millerColumnWidth != settings.millerColumnWidth) {
     m_miller.defaultWidth = static_cast<float>(settings.millerColumnWidth);
@@ -2348,6 +2351,9 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
   }
   if (force || before.folderSizeLimit != settings.folderSizeLimit) {
     m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+    for (const auto& column : m_miller.columns()) {
+      column->browser->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+    }
     m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   }
   m_operations.setButtonMode(settings.operationsButton);

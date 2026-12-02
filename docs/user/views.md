@@ -38,7 +38,7 @@ List headers sort by their column. Grid uses the toolbar's **Sort** menu, and th
 
 Shown hidden items sort among visible ones by default. **Hidden Last**, in the **Sort** menu and Settings, puts them after the visible ones; **Folders First** then applies within each group.
 
-**Size** orders folders by the size of everything inside them in List and Grid. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted. With the setting off, folders are ordered by name instead. **Items** orders folders by how many items they hold; files have no count and come after the folders in both directions. Columns view, which shows neither column, keeps folders in name order for both.
+**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted. With the setting off, folders are ordered by name instead. **Items** orders folders by how many items they hold; files have no count and come after the folders in both directions.
 
 ## Group items
 

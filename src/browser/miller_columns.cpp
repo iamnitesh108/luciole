@@ -21,7 +21,8 @@ luciole::MillerColumns::makeColumn(BrowserController& source, const Location& lo
   column->browser->setFolderViews(source.folderViews());
   column->browser->model().setGroupingEnabled(false);
   column->browser->setSearchRecursive(source.searchRecursive());
-  column->browser->setFolderWalksEnabled(false);
+  column->browser->setFolderSizeLimit(source.folderSizeLimit());
+  column->browser->setFolderSizeEnabled(source.folderSizeEnabled());
   // File pickers limit what every column lists and selects.
   column->browser->model().setSingleSelection(source.model().singleSelection());
   if (const auto& filter = source.model().entryFilter()) {

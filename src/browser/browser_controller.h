@@ -123,9 +123,6 @@ namespace luciole {
     // Disabling drops queued walks and stops running ones; cached sizes stay but no longer order rows.
     void setFolderSizeEnabled(bool enabled);
     bool folderSizeEnabled() const { return m_folderSizeEnabled; }
-    // Off for views that never show the Size or Items column, such as Columns view: no folder is walked or counted,
-    // and sorting by either leaves folders in name order.
-    void setFolderWalksEnabled(bool enabled);
     // Drops cached sizes and running walks so visible rows count again under the new limit.
     void setFolderSizeLimit(std::size_t items);
     std::size_t folderSizeLimit() const { return m_folderSizeLimit; }
@@ -227,7 +224,6 @@ namespace luciole {
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
     std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     bool m_folderSizeEnabled = false;
-    bool m_folderWalksEnabled = true;
     FolderTotalsService::NetworkFilesystemCheck m_networkCheck;
     // One count at a time: a names-only read is quick, so the queue drains fast without a second worker.
     struct {

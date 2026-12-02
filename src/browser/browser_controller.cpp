@@ -837,10 +837,7 @@ void luciole::BrowserController::requestFolderSize(EntryId id) {
       m_folderSizeCache.contains(id) || std::ranges::any_of(m_folderSizeSlots, [id](const FolderSizeSlot& slot) {
         return slot.running && slot.id == id;
       });
-  if (!m_folderSizeEnabled
-      || !m_folderWalksEnabled
-      || claimed
-      || (!m_folderSizeQueue.empty() && m_folderSizeQueue.back() == id)) {
+  if (!m_folderSizeEnabled || claimed || (!m_folderSizeQueue.empty() && m_folderSizeQueue.back() == id)) {
     return;
   }
   // The queue runs newest first: a bound row moves ahead of folders queued for the sort.
@@ -863,21 +860,6 @@ void luciole::BrowserController::setFolderSizeEnabled(bool enabled) {
   }
   // Sizes counted before the switch no longer order folders, and order them again once it is back on.
   resortFolderTotals();
-  notify();
-}
-
-void luciole::BrowserController::setFolderWalksEnabled(bool enabled) {
-  if (enabled == m_folderWalksEnabled) {
-    return;
-  }
-  m_folderWalksEnabled = enabled;
-  cancelFolderSizes();
-  cancelFolderItems();
-  m_folderSizeCache.clear();
-  m_folderItemsCache.clear();
-  resortFolderTotals();
-  requestSortFolderSizes();
-  requestSortFolderItems();
   notify();
 }
 
@@ -941,7 +923,7 @@ bool luciole::BrowserController::syncFolderSizes() {
 }
 
 void luciole::BrowserController::requestSortFolderSizes() {
-  if (!m_folderWalksEnabled || !sortsByFolderSize()) {
+  if (!sortsByFolderSize()) {
     return;
   }
   // Once every listed folder has its total, this is one cache lookup per row.
@@ -975,7 +957,7 @@ void luciole::BrowserController::requestSortFolderSizes() {
 
 void luciole::BrowserController::requestFolderItems(EntryId id) {
   const bool claimed = m_folderItemsCache.contains(id) || (m_folderItemsJob.running && m_folderItemsJob.id == id);
-  if (!m_folderWalksEnabled || claimed || (!m_folderItemsQueue.empty() && m_folderItemsQueue.back() == id)) {
+  if (claimed || (!m_folderItemsQueue.empty() && m_folderItemsQueue.back() == id)) {
     return;
   }
   // Newest first, as for sizes: a bound row moves ahead of folders queued for the sort.
@@ -1075,7 +1057,7 @@ void luciole::BrowserController::cancelFolderItems() {
 }
 
 void luciole::BrowserController::requestSortFolderItems() {
-  if (!m_folderWalksEnabled || m_model.sort().field != SortField::Items) {
+  if (m_model.sort().field != SortField::Items) {
     return;
   }
   std::unordered_set<EntryId> claimed(m_folderItemsQueue.begin(), m_folderItemsQueue.end());

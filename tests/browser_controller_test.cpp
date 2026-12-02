@@ -1291,13 +1291,6 @@ namespace {
     // Counts are apart from sizes: turning sizes off leaves them.
     browser.setFolderSizeEnabled(false);
     TEST_CHECK(items(childId) == 10);
-    // Columns view counts nothing: counts go, and sorting by Items leaves folders in name order.
-    browser.setFolderWalksEnabled(false);
-    TEST_CHECK(!items(manyId) && !items(childId));
-    TEST_CHECK(position(childId) < position(manyId) && position(manyId) < position(otherId));
-    browser.requestFolderItems(manyId);
-    pump.drainFor(150ms);
-    TEST_CHECK(!items(manyId));
   }
 
 } // namespace
