@@ -16,7 +16,6 @@ namespace luciole {
     std::uint64_t items = 0;
     // The folder changed while it was read, so the count may be off.
     bool changed = false;
-    bool operator==(const FolderItemCount&) const = default;
   };
   // Worker entry point: counts what a local folder directly holds from its names alone, without reading anything
   // about each item. Throws a FileError when the folder can't be read, is no longer the listed folder, or `token` is
