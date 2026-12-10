@@ -562,6 +562,7 @@ private:
   VirtualGridView* m_list = nullptr;
   Segmented* m_viewSwitch = nullptr;
   Button* m_menuButton = nullptr;
+  Button* m_closeWindowButton = nullptr;
   Button* m_back = nullptr;
   Button* m_forward = nullptr;
   Button* m_up = nullptr;

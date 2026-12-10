@@ -34,7 +34,7 @@ Type in the field above the categories to show matching settings from every cate
 
 ## Arrange the toolbar
 
-Right-click a toolbar button to move it left or right, show or hide the sidebar, parent folder, sort and view buttons, or reset the order. **Appearance → Toolbar** has the same switches, and sets when the File Operations button shows: always, only while a job runs or has failed, or never. Hidden actions stay in the main menu.
+Right-click a toolbar button to move it left or right, show or hide the sidebar, parent folder, sort, view and Close Window buttons, or reset the order. **Appearance → Toolbar** has the same switches, and sets when the File Operations button shows: always, only while a job runs or has failed, or never. Hidden actions stay in the main menu.
 
 ## Reset settings
 

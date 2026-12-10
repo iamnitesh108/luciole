@@ -1085,12 +1085,14 @@ namespace {
         && defaults.showNewFolderButton
         && defaults.showSortButton
         && defaults.showViewSwitch
+        && !defaults.showCloseWindowButton
         && defaults.operationsButton == OperationsButton::Always
     );
     fixture.write(
         "config.toml",
         "[browser]\nshow_sidebar_button = false\nshow_parent_button = false\nshow_new_folder_button = false\n"
-        "show_sort_button = false\nshow_view_switch = false\noperations_button = \"busy\"\n"
+        "show_sort_button = false\nshow_view_switch = false\nshow_close_window_button = true\n"
+        "operations_button = \"busy\"\n"
     );
     TEST_CHECK(config.reload());
     const auto& hidden = config.settings().browser;
@@ -1100,6 +1102,7 @@ namespace {
         && !hidden.showNewFolderButton
         && !hidden.showSortButton
         && !hidden.showViewSwitch
+        && hidden.showCloseWindowButton
         && hidden.operationsButton == OperationsButton::Busy
     );
     TEST_CHECK(
@@ -1143,6 +1146,7 @@ namespace {
         && order[3] == ToolbarItem::Sidebar
         && order[4] == ToolbarItem::Forward
         && order[11] == ToolbarItem::Operations
+        && order[12] == ToolbarItem::CloseWindow
         && luciole::validToolbarOrder(order)
     );
     auto swapped = luciole::kDefaultToolbarOrder;
@@ -1167,7 +1171,7 @@ namespace {
     const auto right = luciole::moveToolbarItem(defaults, ToolbarItem::Back, 1, all);
     TEST_CHECK(right && (*right)[1] == ToolbarItem::Forward && (*right)[2] == ToolbarItem::Back);
     TEST_CHECK(!luciole::moveToolbarItem(defaults, ToolbarItem::Sidebar, -1, all));
-    TEST_CHECK(!luciole::moveToolbarItem(defaults, ToolbarItem::Menu, 1, all));
+    TEST_CHECK(!luciole::moveToolbarItem(defaults, ToolbarItem::CloseWindow, 1, all));
     TEST_CHECK(!luciole::moveToolbarItem(defaults, ToolbarItem::Back, 2, all));
     // Hidden items are skipped and keep their slots.
     const auto noForward = [](ToolbarItem item) { return item != ToolbarItem::Forward; };

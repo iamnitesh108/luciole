@@ -964,12 +964,13 @@ void MenuController::openToolbarMenu(const LayoutRect& anchor, luciole::ToolbarI
     return luciole::moveToolbarItem(settings.toolbarOrder, item, direction, shown);
   };
   // The buttons Settings can hide, each with its Settings label key and the preference that shows it.
-  const std::array<std::pair<std::string_view, luciole::PreferenceKey<bool>>, 5> toggles{
+  const std::array<std::pair<std::string_view, luciole::PreferenceKey<bool>>, 6> toggles{
       {{"actions.menu.sidebar-button", P::ShowSidebarButton},
        {"actions.menu.parent-folder-button", P::ShowParentButton},
        {"actions.menu.new-folder-button", P::ShowNewFolderButton},
        {"actions.menu.sort-button", P::ShowSortButton},
-       {"actions.menu.view-switch", P::ShowViewSwitch}}
+       {"actions.menu.view-switch", P::ShowViewSwitch},
+       {"actions.menu.close-window-button", P::ShowCloseWindowButton}}
   };
   std::vector<ContextMenuControlEntry> entries{
       {.id = kMoveLeft,

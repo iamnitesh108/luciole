@@ -397,6 +397,9 @@ namespace {
       describe(P::ShowSortButton, "show_sort_button", [](S& s) -> auto& { return s.showSortButton; }),
       describe(P::ShowViewSwitch, "show_view_switch", [](S& s) -> auto& { return s.showViewSwitch; }),
       describe(
+          P::ShowCloseWindowButton, "show_close_window_button", [](S& s) -> auto& { return s.showCloseWindowButton; }
+      ),
+      describe(
           P::OperationsButton, "operations_button", [](S& s) -> auto& { return s.operationsButton; },
           {kOperationsButtons}
       ),
