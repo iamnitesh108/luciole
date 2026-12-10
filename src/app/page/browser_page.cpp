@@ -3404,11 +3404,13 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
       }
     });
   }
+  // Hidden until the window takes it, so a pane that was never active (a restored split) shows no stray copy.
   auto toolbar = ui::row(
       {.out = &m_toolbar,
        .align = FlexAlign::Center,
        .paddingV = (kNavigationToolbarHeight - Style::controlHeight) * 0.5F,
-       .paddingH = kWorkspaceInset},
+       .paddingH = kWorkspaceInset,
+       .visible = false},
       std::move(clicks)
   );
   // In ToolbarItem order; arrangeToolbar() places them in the saved order.
