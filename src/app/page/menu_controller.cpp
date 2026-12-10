@@ -1246,6 +1246,13 @@ void MenuController::openMenu() {
   entries.push_back(actionEntry(Action::Settings, request));
   entries.push_back(actionEntry(Action::KeyboardShortcuts, request));
   entries.push_back(actionEntry(Action::About, request));
+  entries.push_back({.label = "", .separator = true});
+  entries.push_back(
+      {.id = 9003,
+       .label = i18n::tr("actions.menu.close-window"),
+       .glyph = "x",
+       .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::CloseWindow)}
+  );
   showContextMenu(
       std::move(entries),
       [this, request](int id) {
@@ -1253,7 +1260,8 @@ void MenuController::openMenu() {
           m_page.requestWorkspace(
               id == 9000       ? WorkspaceCommand::NewTab
                   : id == 9001 ? WorkspaceCommand::NewWindow
-                               : WorkspaceCommand::Split,
+                  : id == 9002 ? WorkspaceCommand::Split
+                               : WorkspaceCommand::CloseWindow,
               std::nullopt, std::nullopt
           );
         } else if (const auto action = luciole::ActionRegistry::fromMenuId(id)) {

@@ -1270,6 +1270,9 @@ void WorkspaceApplication::execute(
     }
     break;
   }
+  case WorkspaceCommand::CloseWindow:
+    host.surface.close();
+    return;
   case WorkspaceCommand::Detach:
   case WorkspaceCommand::MoveWindow: {
     luciole::WindowId destinationWindow = 0;
