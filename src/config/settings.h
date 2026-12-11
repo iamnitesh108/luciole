@@ -46,7 +46,6 @@ namespace luciole {
     bool showNewFolderButton = true; // File pickers show it regardless.
     bool showSortButton = true;
     bool showViewSwitch = true;
-    bool showCloseWindowButton = false;
     OperationsButton operationsButton = OperationsButton::Always;
     ToolbarOrder toolbarOrder = kDefaultToolbarOrder;
     bool reduceAnimations = false;
@@ -131,7 +130,6 @@ namespace luciole {
     ShowNewFolderButton,
     ShowSortButton,
     ShowViewSwitch,
-    ShowCloseWindowButton,
     OperationsButton,
     ToolbarOrder,
     ReduceAnimations,
@@ -258,7 +256,6 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowNewFolderButton{Id::ShowNewFolderButton};
     static constexpr PreferenceKey<bool> ShowSortButton{Id::ShowSortButton};
     static constexpr PreferenceKey<bool> ShowViewSwitch{Id::ShowViewSwitch};
-    static constexpr PreferenceKey<bool> ShowCloseWindowButton{Id::ShowCloseWindowButton};
     static constexpr PreferenceKey<luciole::OperationsButton> OperationsButton{Id::OperationsButton};
     static constexpr PreferenceKey<luciole::ToolbarOrder> ToolbarOrder{Id::ToolbarOrder};
     static constexpr PreferenceKey<bool> ReduceAnimations{Id::ReduceAnimations};

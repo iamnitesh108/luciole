@@ -80,7 +80,6 @@
       "change-icon": "Change Icon…",
       "close-pane": "Close Pane",
       "close-window": "Close Window",
-      "close-window-button": "Close Window Button",
       "copy-location": "Copy Location",
       "copy-other-pane": "Copy to Other Pane",
       "empty-trash": "Empty Trash…",
@@ -1899,10 +1898,6 @@
     "close-buttons": {
       "hint": "On tabs, dialogs, panes and the preview; Escape still closes",
       "label": "Show Close Buttons"
-    },
-    "close-window-button": {
-      "hint": "The main menu still closes the window",
-      "label": "Close Window Button"
     },
     "color-scheme": {
       "dark": "Dark",

@@ -2547,12 +2547,11 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
 }
 
 void BrowserPage::showToolbarButtons() {
-  for (const auto& [node, show] : std::array<std::pair<Node*, bool>, 5>{
+  for (const auto& [node, show] : std::array<std::pair<Node*, bool>, 4>{
            {{m_up, m_savedSettings.showParentButton},
             {m_newFolderButton, choosing() || m_savedSettings.showNewFolderButton},
             {m_sortButton, m_savedSettings.showSortButton},
-            {m_viewSwitch, m_savedSettings.showViewSwitch},
-            {m_closeWindowButton, !choosing() && m_savedSettings.showCloseWindowButton}}
+            {m_viewSwitch, m_savedSettings.showViewSwitch}}
        }) {
     node->setVisible(show);
     node->setParticipatesInLayout(show);
@@ -3503,16 +3502,6 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
            .variant = ButtonVariant::Ghost,
            .visible = !choosing(),
            .onClick = [this] { m_menuController.openMenu(); }}
-      ),
-      ui::button(
-          {.out = &m_closeWindowButton,
-           .glyph = "x",
-           .glyphSize = Style::baseGlyphSize,
-           .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip(i18n::tr("app.window.close"), luciole::KeybindCommand::CloseWindow),
-           .visible = false,
-           .participatesInLayout = false,
-           .onClick = [this] { requestWorkspace(WorkspaceCommand::CloseWindow, std::nullopt, std::nullopt); }}
       )
   };
   for (std::size_t index = 0; index < items.size(); ++index) {

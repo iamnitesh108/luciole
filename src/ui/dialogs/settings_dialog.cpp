@@ -706,10 +706,6 @@ void SettingsDialog::addToolbar() {
   );
   addBool(P::ShowSortButton, i18n::tr("settings.sort-button.label"), i18n::tr("settings.sort-button.hint"));
   addBool(P::ShowViewSwitch, i18n::tr("settings.view-switch.label"), i18n::tr("settings.view-switch.hint"));
-  addBool(
-      P::ShowCloseWindowButton, i18n::tr("settings.close-window-button.label"),
-      i18n::tr("settings.close-window-button.hint")
-  );
   addChoice(
       P::OperationsButton, i18n::tr("settings.operations-button.label"),
       {{i18n::tr("settings.option.always"), luciole::OperationsButton::Always},

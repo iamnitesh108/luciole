@@ -19,7 +19,7 @@ Each tab holds one or two browsing panes. Navigation, search, selection and scro
 
 The tab bar is shown even with one tab. **Settings → Appearance → Always Show Tab Bar** can hide it, and **Center Tabs** groups the tabs in its middle. When tabs do not fit, scroll the bar with the mouse wheel or rest the pointer near either end.
 
-The main menu also ends with **Close Window**. To close windows from the toolbar, turn on **Settings → Appearance → Toolbar → Close Window Button**.
+The main menu also ends with **Close Window**.
 
 `Ctrl+T`, the plus button, **New Tab** menu actions, duplicating and reopening always switch to the new tab.
 
