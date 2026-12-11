@@ -51,6 +51,7 @@ namespace luciole::transfer {
     // The node's outcome once its source is removed.
     TransferOutcome outcome = TransferOutcome::Moved;
     std::shared_ptr<const CopiedMoveEffect> proof;
+    std::optional<Tree> output;
   };
   // Cross-filesystem moves sync the destination filesystem once per this many items, not once per item.
   constexpr std::size_t kMoveSyncBatch = 64;

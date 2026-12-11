@@ -61,7 +61,7 @@
       "needs-native": "Öffne zuerst einen verfügbaren lokalen Ordner.",
       "needs-open": "Öffne zuerst einen Ordner.",
       "needs-phone-storage": "Öffne zuerst einen Speicher auf dem Telefon.",
-      "needs-supported": "Öffne zuerst einen verfügbaren lokalen oder unterstützten Remote-Ordner.",
+      "needs-supported": "Öffnen Sie einen verfügbaren lokalen Ordner, einen Geräteordner oder einen unterstützten Remote-Ordner.",
       "normal-access": "Zum normalen Zugriff zurückkehren",
       "open-admin": "Als Administrator öffnen",
       "open-individually": "Ordner einzeln öffnen.",
@@ -207,7 +207,7 @@
       "label": "Auswahl…",
       "listing-unavailable": "Die Liste ist für die Auswahl nicht verfügbar.",
       "metadata-missing": "Objektmetadaten sind nicht verfügbar. Aktualisiere die Ansicht und versuche es erneut.",
-      "needs-accessible": "Wähle zugängliche lokale oder unterstützte Netzwerkdateien oder Ordner außerhalb des Papierkorbs aus.",
+      "needs-accessible": "Wählen Sie zugängliche lokale Dateien oder Ordner, Dateien oder Ordner auf dem Gerät oder unterstützte Remote-Dateien oder -Ordner außerhalb des Papierkorbs aus.",
       "needs-item": "Wähle zuerst ein Objekt aus.",
       "needs-link": "Wähle einen Link aus.",
       "needs-local-idle": "Wähle einen lokalen Ordner aus und warte, bis Dateivorgänge abgeschlossen sind.",
@@ -240,7 +240,7 @@
       "empty": "Papierkorb leeren…",
       "loading": "Warte, bis der Papierkorb geladen wurde.",
       "move": "In den Papierkorb verschieben",
-      "needs-deletable": "Wähle löschbare native Elemente außerhalb des Papierkorbs aus.",
+      "needs-deletable": "Wählen Sie löschbare Elemente an einem unterstützten Speicherort aus.",
       "needs-trashed": "Wähle Elemente zuerst direkt im Papierkorb aus.",
       "origin-unavailable": "Der ursprüngliche Speicherort ist nicht verfügbar.",
       "origin-unavailable-some": "Der ursprüngliche Speicherort ist für eines oder mehrere der ausgewählten Elemente nicht verfügbar.",
@@ -352,7 +352,7 @@
       "expanded-size-limit": "Archiv überschreitet das Limit für die entpackte Größe.",
       "extract-start-failed": "Extrahierung konnte nicht gestartet werden.",
       "item-open-failed": "Archiv-Element konnte nicht geöffnet werden",
-      "native-only": "Archive unterstützen derzeit nur native Dateien und Ordner.",
+      "native-only": "Archive unterstützen derzeit nur lokale Dateien und Ordner.",
       "no-writer": "Kein Archiv-Schreibprogramm verfügbar.",
       "publish-start-failed": "Die Archivveröffentlichung konnte nicht gestartet werden.",
       "read-failed": "Archiv konnte nicht geöffnet werden.",
@@ -396,8 +396,8 @@
       "folder-replaced": "Der Archivordner wurde verschoben oder ersetzt.",
       "ordinary-file-required": "Dieser Anbieter benötigt eine gewöhnliche Archivdatei.",
       "part-changed": "Ein Archivteil wurde geändert. Lade den Archivinhalt neu.",
-      "part-read-failed": "Archivteil konnte nicht gelesen werden",
-      "part-truncated": "Ein Archivteil wurde während dieses Vorgangs abgeschnitten.",
+      "part-read-failed": "Ein Teil des Archivs konnte nicht gelesen werden",
+      "part-truncated": "Ein Teil des Archivs wurde während dieses Vorgangs abgeschnitten.",
       "seek-before-start": "Die Archivpositionierung liegt vor der Eingabe.",
       "seek-origin-invalid": "Ungültiger Ursprung für die Archivpositionierung.",
       "seek-past-end": "Die Archivpositionierung überschreitet den Eingabebereich.",
@@ -893,6 +893,7 @@
     },
     "kind": {
       "archive": "Archivvorgang",
+      "archive-drag": "Archiv für Drag & Drop vorbereiten",
       "batch-rename": "Mehrfach umbenennen",
       "copy": "Dateien kopieren",
       "create-document": "Dokument erstellen",
@@ -1919,7 +1920,7 @@
       "label": "Kompakte Kontextmenüs"
     },
     "confirm-deletion": {
-      "hint": "Vor dem Löschen ohne Papierkorb nachfragen; Papierkorb leeren fragt immer nach",
+      "hint": "Vor der endgültigen Löschung nachfragen; wenn „Papierkorb“ und „Papierkorb leeren“ nicht verfügbar sind, immer nachfragen",
       "label": "Endgültiges Löschen bestätigen"
     },
     "confirm-removal": {
@@ -2163,7 +2164,7 @@
       "label": "Sicherungsdateien anzeigen (*~)"
     },
     "show-delete": {
-      "hint": "Shift+Delete funktioniert in beide Richtungen",
+      "hint": "Diese Aktion auch dort anzeigen, wo „In den Papierkorb verschieben“ verfügbar ist",
       "label": "\"Permanent löschen\" im Kontextmenü anzeigen"
     },
     "show-drives": {
@@ -2745,7 +2746,7 @@
       "request-extraction": "Das Entpacken konnte nicht angefordert werden: {error}",
       "trash-move-start": "Das Verschieben der Elemente aus dem Papierkorb konnte nicht gestartet werden.",
       "trash-source": "Elemente direkt aus dem Papierkorb in einen lokalen Ordner verschieben.",
-      "unsupported-location": "Dateiübertragungen unterstützen lokale und eingehängte SFTP-, SMB- oder WebDAV-Ordner außerhalb des Papierkorbs."
+      "unsupported-location": "Für Dateiübertragungen sind unterstützte lokale Speicherorte, Geräte oder eingebundene Remote-Speicherorte außerhalb des Papierkorbs erforderlich."
     },
     "history-tree": {
       "cancelled": "Aufzeichnung des Übertragungsverlaufs abgebrochen.",
@@ -2857,13 +2858,14 @@
       "symlink-failed": "Symbolische Verknüpfung konnte nicht erstellt werden",
       "symlink-namespace": "Symbolische Verknüpfungen erfordern denselben lokalen oder SFTP-Server-Namensraum.",
       "too-many-sources": "Zu viele Übertragungsquellen.",
-      "unsupported-location": "Diese Übertragung erfordert lokale oder eingehängte SFTP-, SMB- oder WebDAV-Speicherorte."
+      "unsupported-location": "Für diese Übertragung sind unterstützte lokale Speicherorte, Geräte oder eingebundene Remote-Speicherorte erforderlich."
     },
     "provider-item": {
       "cancelled": "Vorgang abgebrochen.",
       "changed": "Das Element hat sich geändert. Öffne diese Aktion erneut.",
       "contains-mount": "Ein Ordner, der einen Einhängepunkt enthält, kann nicht dauerhaft gelöscht werden.",
       "cycle": "Der Ordner enthält einen Dateisystemkreislauf.",
+      "delete-denied": "Der Anbieter lässt das Löschen dieses Eintrags nicht zu.",
       "invalid-name": "Der Anbieter hat einen ungültigen Dateinamen zurückgegeben.",
       "not-folder": "Das Ziel ist kein Ordner.",
       "replaced": "Das Element wurde verschoben oder ersetzt. Öffne diese Aktion erneut.",

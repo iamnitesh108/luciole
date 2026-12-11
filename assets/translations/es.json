@@ -240,7 +240,7 @@
       "empty": "Vaciar papelera…",
       "loading": "Espera a que la papelera termine de cargarse.",
       "move": "Mover a la papelera",
-      "needs-deletable": "Selecciona elementos nativos eliminables fuera de la papelera.",
+      "needs-deletable": "Selecciona elementos eliminables fuera de la papelera.",
       "needs-trashed": "Selecciona primero los elementos directamente en la papelera.",
       "origin-unavailable": "La ubicación original no está disponible.",
       "origin-unavailable-some": "La ubicación original no está disponible para uno o más elementos seleccionados.",
@@ -1916,7 +1916,7 @@
       "label": "Menús contextuales compactos"
     },
     "confirm-deletion": {
-      "hint": "Preguntar antes de eliminar sin usar la Papelera; vaciar la Papelera siempre pregunta",
+      "hint": "Preguntar antes de eliminar permanentemente; vaciar la Papelera siempre pregunta",
       "label": "Confirmar eliminación permanente"
     },
     "confirm-removal": {
@@ -2157,7 +2157,7 @@
       "label": "Mostrar archivos de respaldo (*~)"
     },
     "show-delete": {
-      "hint": "Mayús+Supr funciona de ambas formas",
+      "hint": "También mostrar esta acción donde Enviar a la Papelera esté disponible",
       "label": "Mostrar eliminar permanentemente en los menús contextuales"
     },
     "show-drives": {
@@ -2737,7 +2737,7 @@
       "request-extraction": "¿No se pudo solicitar la extracción: {error}?",
       "trash-move-start": "¿No se pudo iniciar el traslado de los elementos fuera de la papelera?",
       "trash-source": "Mueve elementos directamente desde la papelera a una carpeta local.",
-      "unsupported-location": "Las transferencias de archivos admiten carpetas locales y montadas de SFTP, SMB o WebDAV fuera de la papelera."
+      "unsupported-location": "Las transferencias de archivos requieren carpetas locales, dispositivos o ubicaciones remotas montadas fuera de la Papelera"
     },
     "history-tree": {
       "cancelled": "Captura del historial de transferencias cancelada.",
@@ -2846,7 +2846,7 @@
       "symlink-failed": "No se pudo crear el enlace simbólico",
       "symlink-namespace": "Los enlaces simbólicos requieren el mismo espacio de nombres local o del servidor SFTP.",
       "too-many-sources": "Demasiados origen de transferencia.",
-      "unsupported-location": "Esta transferencia requiere ubicaciones locales o montadas de SFTP, SMB o WebDAV."
+      "unsupported-location": "Esta transferencia requiere ubicaciones locales, de dispositivo o ubicaciones remotas montadas compatibles."
     },
     "provider-item": {
       "cancelled": "Operación cancelada.",

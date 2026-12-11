@@ -110,10 +110,10 @@ namespace luciole::transfer {
 
     // Copies the contents of `input` into the empty `output`: a copy-on-write clone (btrfs, XFS, bcachefs), then an
     // in-kernel copy, then a userspace loop. Each step resumes where the previous one stopped.
-    void copyData(int input, Fd& output, CopyWork& work, std::vector<char>& buffer) {
+    void copyData(int input, Fd& output, off_t expectedSize, CopyWork& work, std::vector<char>& buffer) {
       if (!work.cloneUnsupported && (!work.writebackOps || work.writebackOps->allowClone)) {
         if (::ioctl(output.get(), FICLONE, input) == 0) {
-          work.bytes.fetch_add(static_cast<std::uint64_t>(statFd(output.get()).st_size));
+          work.bytes.fetch_add(static_cast<std::uint64_t>(expectedSize));
           return;
         }
         if (!unsupported(errno)) {
@@ -209,8 +209,11 @@ namespace luciole::transfer {
       auto input = opened(::openat(from, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
       requireUnchanged(source, statFd(input.get()));
       auto output = opened(::openat(to, target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
-      copyData(input.get(), output, work, buffer);
+      copyData(input.get(), output, source.st_size, work, buffer);
       requireUnchanged(source, statFd(input.get()));
+      if (statFd(output.get()).st_size != source.st_size) {
+        throwFileError(FileErrorKind::Other, i18n::tr("transfer.copy.size-mismatch"));
+      }
       preserveMetadata(input.get(), output.get(), source, work);
       if (closeOutput(output, work.writebackOps) != 0) {
         fail("transfer.copy.close-failed");
@@ -258,7 +261,11 @@ namespace luciole::transfer {
       if (::mkdirat(to, target.c_str(), 0700) != 0) {
         fail("transfer.copy.mkdir-failed");
       }
-      return directory(to, target);
+      auto folder = directory(to, target);
+      if (!sameMount(to, folder.get())) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("transfer.pacing.private-crossed-fs"));
+      }
+      return folder;
     }
 
     void finishFolder(int input, int output, const struct stat& source, CopyWork& work) {
@@ -713,11 +720,14 @@ namespace luciole::transfer {
   void removeSource(int parent, const Tree& tree, CopyWork& work) {
     work.check();
     auto pinned = opened(::openat(parent, tree.name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
+    if (!sameMount(parent, pinned.get())) {
+      throwFileError(FileErrorKind::NotMounted, i18n::tr("transfer.copy.crosses-mount"));
+    }
     requireUnchanged(work.expected(tree.metadata), statFd(pinned.get()));
     requireUnchanged(work.expected(tree.metadata), info(parent, tree.name));
     const bool folder = S_ISDIR(tree.metadata.st_mode);
     if (folder) {
-      auto fd = directory(parent, tree.name);
+      auto fd = directory(pinned.get(), ".");
       requireUnchanged(tree.metadata, statFd(fd.get()));
       for (const auto& child : tree.children) {
         removeSource(fd.get(), child, work);
@@ -734,11 +744,14 @@ namespace luciole::transfer {
   }
 
   void removeTemporary(int parent, const std::string& name, CopyWork& work) {
-    const auto value = info(parent, name);
     auto pinned = opened(::openat(parent, name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
+    if (!sameMount(parent, pinned.get())) {
+      throwFileError(FileErrorKind::Changed, i18n::tr("transfer.pacing.private-crossed-fs"));
+    }
+    const auto value = statFd(pinned.get());
     const bool folder = S_ISDIR(value.st_mode);
     if (folder) {
-      auto fd = directory(parent, name);
+      auto fd = directory(pinned.get(), ".");
       if ((value.st_mode & 0700) != 0700 && ::fchmod(fd.get(), 0700) != 0) {
         if (errno != EPERM && errno != EOPNOTSUPP && errno != ENOTSUP) {
           fail("transfer.copy.clean-temp-folder");
@@ -748,7 +761,10 @@ namespace luciole::transfer {
         removeTemporary(fd.get(), child, work);
       }
     }
-    const auto before = statFd(pinned.get());
+    if (!sameIdentity(value, info(parent, name))) {
+      throwFileError(FileErrorKind::Changed, i18n::tr("transfer.pacing.private-changed"));
+    }
+    const auto before = folder ? statFd(pinned.get()) : value;
     if (::unlinkat(parent, name.c_str(), folder ? AT_REMOVEDIR : 0) != 0) {
       fail("transfer.copy.clean-temp-item");
     }

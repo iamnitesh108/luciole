@@ -126,7 +126,7 @@ namespace {
   }
   void verify(
       const Location& location, const Proof& proof, const CancelToken& token,
-      const std::shared_ptr<HistoryRevisions>& revisions
+      const std::shared_ptr<HistoryRevisions>& revisions, const OperationHistory::MatchesPublication& matches = {}
   ) {
     if (location.isNative()) {
       auto parent = checkedFd(::open(location.parent()->nativePath()->c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
@@ -140,6 +140,9 @@ namespace {
       }
       auto tree = nativeTree(proof, *revisions);
       tree.name = *location.basename();
+      if (matches && !matches(tree)) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("jobs.history.published-changed"));
+      }
       transfer::verifyTree(parent.get(), tree, work);
     } else {
       auto tree = providerTree(proof);
@@ -516,7 +519,9 @@ std::shared_ptr<luciole::OperationHistory::Publication> luciole::OperationHistor
   }
 }
 
-void luciole::OperationHistory::published(const std::shared_ptr<Publication>& publication, bool exchanged) {
+void luciole::OperationHistory::published(
+    const std::shared_ptr<Publication>& publication, bool exchanged, const MatchesPublication& matches
+) {
   if (!publication || !m_state->collecting) {
     return;
   }
@@ -536,7 +541,7 @@ void luciole::OperationHistory::published(const std::shared_ptr<Publication>& pu
       }
       *native = current;
     }
-    verify(publication->destination, proof, m_state->token, m_state->revisions);
+    verify(publication->destination, proof, m_state->token, m_state->revisions, matches);
     if (m_state->action == TransferAction::Move) {
       const auto original = m_state->physical(publication->source);
       if (m_state->proofAt(publication->destination) || std::ranges::any_of(m_state->owned, [&](const auto& item) {

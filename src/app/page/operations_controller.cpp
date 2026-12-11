@@ -63,14 +63,26 @@ void OperationsController::markDirty() {
   m_page.surface().requestUpdate();
 }
 
-float OperationsController::popupHeight(std::size_t count) const {
-  const float limit = std::min(520.0F, static_cast<float>(m_page.surface().height()) - 96.0F);
-  // Once laid out, the popover keeps its header and footer and fits the rows; the estimate only sizes the first frame.
-  if (m_view && m_view->height() > 0.0F && m_page.popupSurface()) {
-    const float chrome = static_cast<float>(m_page.popupSurface()->height()) - m_view->height();
-    return std::min(limit, std::ceil(chrome + m_view->contentHeight()));
+namespace {
+  float popupWidth(float parentWidth) { return std::clamp(parentWidth - 32.0F, 1.0F, 484.0F); }
+
+  constexpr float fitHeight(float parentHeight, float chrome, float rows) {
+    return std::clamp(chrome + rows, 1.0F, std::clamp(parentHeight - 96.0F, 1.0F, 520.0F));
   }
-  return std::min(limit, 160.0F + 116.0F * static_cast<float>(std::min(count, std::size_t{3})));
+
+  static_assert(fitHeight(720, 64, 32) == 96);
+  static_assert(fitHeight(720, -90, 32) == 1);
+  static_assert(fitHeight(38, 64, 32) == 1);
+} // namespace
+
+float OperationsController::popupHeight(std::size_t count) const {
+  const auto parentHeight = static_cast<float>(m_page.surface().height());
+  if (m_view && m_view->height() > 0.0F) {
+    // The surface may already have a new configure. Measure chrome and rows from the same layout.
+    const float chrome = m_view->parent()->height() - m_view->height();
+    return std::ceil(fitHeight(parentHeight, chrome, m_view->contentHeight()));
+  }
+  return fitHeight(parentHeight, 160.0F, 116.0F * static_cast<float>(std::min(count, std::size_t{3})));
 }
 
 // A thin bar along the button's bottom edge, placed outside the button's layout.
@@ -227,7 +239,7 @@ void OperationsController::open() {
   );
   luciole::applyDialogStyle(*root);
   m_page.showPopup(
-      std::move(root), nullptr, popupAnchor(), std::min(484.0F, static_cast<float>(m_page.surface().width()) - 32.0F),
+      std::move(root), nullptr, popupAnchor(), popupWidth(static_cast<float>(m_page.surface().width())),
       popupHeight(activities.size()), true
   );
   if (!m_page.popupSurface()) {
@@ -372,8 +384,7 @@ void OperationsController::details(std::uint64_t id) {
 
 void OperationsController::layoutDialog() {
   if (m_view) {
-    const auto width =
-        static_cast<std::uint32_t>(std::min(484.0F, static_cast<float>(m_page.surface().width()) - 32.0F));
+    const auto width = static_cast<std::uint32_t>(popupWidth(static_cast<float>(m_page.surface().width())));
     const auto height = static_cast<std::uint32_t>(popupHeight(m_count));
     auto* popup = m_page.popupSurface();
     const bool resized = popup->width() != width || popup->height() != height;

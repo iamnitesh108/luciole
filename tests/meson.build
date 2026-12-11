@@ -19,6 +19,12 @@ dialog_server = custom_target('modal-dialog-server-header',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
 )
 
+rename_flags_unsupported = shared_module('rename-flags-unsupported',
+  'rename_flags_unsupported.cpp',
+  dependencies: dependency('dl'),
+)
+reject_rename_flags = 'LD_PRELOAD=' + rename_flags_unsupported.full_path()
+
 test_table = [
   {'name': 'admin-access', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'admin-browse', 'deps': [fs_dep], 'env': gio_env},
@@ -91,6 +97,8 @@ test_table = [
   {'name': 'settings', 'deps': [config_dep, browser_dep], 'env': ['G_DEBUG=fatal-warnings']},
   {'name': 'atomic-file', 'deps': [fs_dep]},
   {'name': 'posix-rename', 'deps': [fs_dep]},
+  {'name': 'rename-refusal', 'deps': [operations_dep, event_loop_dep], 'env': gio_env + [reject_rename_flags],
+    'depends': rename_flags_unsupported},
   {'name': 'xdg-dirs', 'deps': [fs_dep]},
   {'name': 'shared-helpers', 'deps': [operations_dep], 'env': gio_env},
   {'name': 'state-store', 'deps': [config_dep], 'env': gio_env},
@@ -100,14 +108,6 @@ test_table = [
   {'name': 'file-chooser-portal', 'deps': [platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'palette-file', 'deps': [ui_dep]},
 ]
-
-# Suites that publish through renameat2 flags run again as if on NFS or a FUSE filesystem that rejects them.
-rename_flags_unsupported = shared_module('rename-flags-unsupported',
-  'rename_flags_unsupported.c',
-  dependencies: dependency('dl'),
-)
-without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename-service', 'batch-rename-service',
-  'provider-move-history', 'provider-transfer', 'transfer-service']
 
 foreach entry : test_table
   name = entry['name']
@@ -124,14 +124,15 @@ foreach entry : test_table
   if 'wrapper' in entry
     test(name, python, args: [entry['wrapper'], exe], timeout: entry.get('timeout', 30), env: entry.get('env', []))
   else
-    test(name, exe, timeout: entry.get('timeout', 30), env: entry.get('env', []))
+    test(name, exe, timeout: entry.get('timeout', 30), env: entry.get('env', []), depends: entry.get('depends', []))
   endif
-  if name in without_rename_flags
-    test(name + '-without-rename-flags', exe,
-      timeout: entry.get('timeout', 30),
-      env: entry.get('env', []) + ['LD_PRELOAD=' + rename_flags_unsupported.full_path()],
-      depends: rename_flags_unsupported,
-    )
+  if name == 'posix-rename'
+    foreach suffix, error : {'without-rename-flags': 'EINVAL', 'without-renameat2': 'ENOSYS'}
+      test(name + '-' + suffix, exe,
+        env: [reject_rename_flags, 'LUCIOLE_TEST_RENAME_ERROR=' + error],
+        depends: rename_flags_unsupported,
+      )
+    endforeach
   endif
 endforeach
 

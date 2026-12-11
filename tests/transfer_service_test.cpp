@@ -7,6 +7,7 @@
 #include "operations/creation_stage.h"
 #include "operations/history_revisions.h"
 #include "operations/move_receipt.h"
+#include "operations/provider_transfer.h"
 #include "operations/transfer_estimate.h"
 #include "operations/transfer_pacing.h"
 #include "operations/transfer_service.h"
@@ -412,6 +413,31 @@ namespace {
     pump.until([&] { return !links.busy(); });
   }
   void testWriteback(Pump& pump) {
+    // A short kernel copy followed by EOF must not replace an existing file.
+    {
+      Fixture f;
+      write(f.source("item"), "incoming");
+      write(f.destination("item"), "previous");
+      bool copied = false;
+      luciole::TransferService service(
+          {.copyRange = [&](int input, int output, std::size_t) -> ssize_t {
+             if (copied) {
+               return 0;
+             }
+             char byte;
+             TEST_CHECK(::read(input, &byte, 1) == 1);
+             copied = true;
+             return ::write(output, &byte, 1);
+           },
+           .allowClone = false}
+      );
+      pump.run(service, {location(f.source("item"))}, f.destination(""), TransferAction::Copy, [](const auto&) {
+        return TransferConflictChoice::Replace;
+      });
+      TEST_CHECK(copied && service.results().front().outcome == TransferOutcome::Failed);
+      TEST_CHECK(read(f.destination("item")) == "previous" && read(f.source("item")) == "incoming");
+      f.clean();
+    }
     Fixture fixture;
     const auto group = fixture.source("tree"), merged = fixture.destination("tree");
     fs::create_directory(group);
@@ -5471,6 +5497,39 @@ namespace {
       std::println("Cross-filesystem check skipped: fixtures share a filesystem");
       return;
     }
+    // No history callbacks: a publication replaced during the durability flush still protects the original.
+    {
+      const auto original = location(source.source("item"));
+      write(source.source("item"), "incoming");
+      write(target.destination("replacement"), "external");
+      const auto from = luciole::transfer::directory(AT_FDCWD, source.source("").native());
+      const auto to = luciole::transfer::directory(AT_FDCWD, target.destination("").native());
+      auto destination = std::make_shared<const luciole::transfer::Destination>(
+          luciole::transfer::Destination{location(target.destination("")), luciole::statFd(to.get()), {}}
+      );
+      luciole::transfer::Node node(
+          {0,
+           original,
+           {},
+           "item",
+           luciole::transfer::info(from.get(), "item"),
+           source.source("").native(),
+           luciole::statFd(from.get())},
+          destination, luciole::TransferResult(original)
+      );
+      std::atomic<std::uint64_t> bytes{0};
+      luciole::transfer::Work work({}, bytes, {});
+      work.writeback.ops.sync = [&](int) {
+        if (fs::exists(target.destination("item"))) {
+          TEST_CHECK(read(target.destination("item")) == "incoming");
+          fs::rename(target.destination("replacement"), target.destination("item"));
+        }
+      };
+      luciole::transfer::execute(node, TransferAction::Move, work, false);
+      luciole::transfer::flushMoves(work);
+      TEST_CHECK(node.result.outcome == TransferOutcome::Partial && node.result.error);
+      TEST_CHECK(read(source.source("item")) == "incoming" && read(target.destination("item")) == "external");
+    }
     fs::create_directories(source.source("tree/sub"));
     write(source.source("tree/sub/data"), "cross filesystem");
     fs::create_hard_link(source.source("tree/sub/data"), source.source("tree/sub/linked"));
@@ -6003,6 +6062,82 @@ namespace {
       bind(original, target);
     }
   };
+  void testMountedRemoval(Pump& pump) {
+    Fixture f;
+    const auto foreign = f.root / "foreign";
+    fs::create_directory(foreign);
+    write(foreign / "keep", "mounted");
+    const auto nested = f.source("tree/nested");
+    fs::create_directories(nested);
+    MountedFixture::bind(foreign, nested);
+    const auto from = luciole::transfer::directory(AT_FDCWD, f.source("").native());
+    const auto to = luciole::transfer::directory(AT_FDCWD, f.destination("").native());
+    std::atomic<std::uint64_t> bytes{0};
+    luciole::transfer::CopyWork work({}, bytes);
+    const auto tree = luciole::transfer::copyTree(from.get(), "tree", to.get(), "copy", work, 0);
+    try {
+      luciole::transfer::removeSource(from.get(), tree, work);
+      TEST_CHECK(false);
+    } catch (const luciole::FileErrorException& error) {
+      TEST_CHECK(error.error().kind == luciole::FileErrorKind::NotMounted);
+    }
+    TEST_CHECK(read(foreign / "keep") == "mounted");
+
+    luciole::ProviderTransfer provider(
+        {{location(f.source("tree"))}, location(f.destination("")), TransferAction::Move}
+    );
+    std::atomic<std::size_t> completed{0};
+    const auto results = provider.run({}, bytes, completed, [](const auto&) { return TransferConflictChoice::Cancel; });
+    TEST_CHECK(results.front().outcome == TransferOutcome::Partial && results.front().error);
+    TEST_CHECK(results.front().error->kind == luciole::FileErrorKind::NotMounted);
+    TEST_CHECK(read(foreign / "keep") == "mounted");
+
+    // Even a cleanup that ultimately fails to rmdir a mount point must not chmod or empty it first.
+    fs::permissions(foreign, fs::perms::owner_read | fs::perms::owner_exec);
+    try {
+      luciole::transfer::removeTemporary(from.get(), "tree", work);
+      TEST_CHECK(false);
+    } catch (const luciole::FileErrorException& error) {
+      TEST_CHECK(error.error().kind == luciole::FileErrorKind::Changed);
+    }
+    TEST_CHECK(fs::status(foreign).permissions() == (fs::perms::owner_read | fs::perms::owner_exec));
+    TEST_CHECK(read(foreign / "keep") == "mounted");
+    TEST_CHECK(::umount2(nested.c_str(), MNT_DETACH) == 0);
+
+    // Attach a mount inside an abandoned stage while the helper still owns its output.
+    write(f.source("large"), patternedBytes(luciole::transfer::kInitialPaceWindow));
+    std::binary_semaphore entered{0}, release{0};
+    luciole::TransferService service(
+        {.removable = [](int, dev_t) { return true; },
+         .syncRange =
+             [&](int, std::uint64_t, std::uint64_t) {
+               entered.release();
+               release.acquire();
+               return 0;
+             },
+         .allowClone = false}
+    );
+    TEST_CHECK(service.start({{location(f.source("large"))}, location(f.destination("")), TransferAction::Copy}));
+    TEST_CHECK(entered.try_acquire_for(std::chrono::seconds(5)));
+    service.cancel();
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(luciole::transfer::cleanupPending());
+    fs::path mount;
+    for (const auto& entry : fs::directory_iterator(f.destination(""))) {
+      if (entry.path().filename().native().starts_with(".luciole-transfer-")) {
+        mount = entry.path() / "nested";
+      }
+    }
+    TEST_CHECK(!mount.empty() && fs::create_directory(mount));
+    MountedFixture::bind(foreign, mount);
+    release.release();
+    drainHistoryCleanup();
+    TEST_CHECK(!luciole::transfer::takeCleanupErrors().empty());
+    TEST_CHECK(fs::status(foreign).permissions() == (fs::perms::owner_read | fs::perms::owner_exec));
+    TEST_CHECK(read(foreign / "keep") == "mounted");
+    TEST_CHECK(::umount2(mount.c_str(), MNT_DETACH) == 0);
+    fs::permissions(foreign, fs::perms::owner_all);
+  }
   void testDetachedStagePath() {
     MountedFixture f;
     const auto target =
@@ -6435,6 +6570,7 @@ namespace {
       testWritebackAcrossMounts(pump);
       return 0;
     }
+    testMountedRemoval(pump);
     testDetachedStagePath();
     testMountedMoveHistory(pump, false);
     testMountedMoveHistory(pump, true);

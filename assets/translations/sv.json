@@ -61,7 +61,7 @@
       "needs-native": "Öppna först en tillgänglig mapp i det lokala filsystemet.",
       "needs-open": "Öppna en mapp först.",
       "needs-phone-storage": "Öppna först ett lagringsutrymme på telefonen.",
-      "needs-supported": "Öppna först en tillgänglig lokal mapp eller en fjärrmapp som stöds.",
+      "needs-supported": "Öppna först en tillgänglig lokal mapp, en mapp på en enhet eller en fjärrmapp som stöds.",
       "normal-access": "Återgå till normal åtkomst",
       "open-admin": "Öppna som administratör",
       "open-individually": "Öppna mappar var för sig.",
@@ -207,7 +207,7 @@
       "label": "Markering…",
       "listing-unavailable": "Listan är inte tillgänglig för markering.",
       "metadata-missing": "Objektets metadata är inte tillgängliga. Uppdatera och försök igen.",
-      "needs-accessible": "Markera tillgängliga lokala filer eller mappar, eller fjärrobjekt som stöds, utanför papperskorgen.",
+      "needs-accessible": "Markera tillgängliga filer eller mappar utanför papperskorgen, lokalt, på en enhet eller på en fjärrplats som stöds.",
       "needs-item": "Markera först ett objekt.",
       "needs-link": "Markera en länk.",
       "needs-local-idle": "Markera en lokal mapp och vänta tills filoperationerna är klara.",
@@ -240,7 +240,7 @@
       "empty": "Töm papperskorgen…",
       "loading": "Vänta tills papperskorgen har lästs in.",
       "move": "Flytta till papperskorgen",
-      "needs-deletable": "Markera objekt i det lokala filsystemet som kan tas bort och som ligger utanför papperskorgen.",
+      "needs-deletable": "Markera objekt som kan tas bort på en plats som stöds.",
       "needs-trashed": "Markera först objekt direkt i papperskorgen.",
       "origin-unavailable": "Den ursprungliga platsen är inte tillgänglig.",
       "origin-unavailable-some": "Den ursprungliga platsen är inte tillgänglig för ett eller flera markerade objekt.",
@@ -893,6 +893,7 @@
     },
     "kind": {
       "archive": "Arkivoperation",
+      "archive-drag": "Förbered dragning från arkiv",
       "batch-rename": "Byt namn på flera objekt",
       "copy": "Kopiera filer",
       "create-document": "Skapa dokument",
@@ -1919,7 +1920,7 @@
       "label": "Kompakta snabbmenyer"
     },
     "confirm-deletion": {
-      "hint": "Fråga innan filer tas bort utan papperskorgen. Tömning av papperskorgen kräver alltid bekräftelse",
+      "hint": "Fråga innan objekt tas bort permanent. Bekräftelse krävs alltid när papperskorgen inte är tillgänglig eller när den ska tömmas.",
       "label": "Bekräfta permanent borttagning"
     },
     "confirm-removal": {
@@ -2163,7 +2164,7 @@
       "label": "Visa säkerhetskopior (*~)"
     },
     "show-delete": {
-      "hint": "Shift+Delete fungerar oavsett inställning",
+      "hint": "Visa även denna åtgärd där alternativet Flytta till papperskorgen är tillgängligt",
       "label": "Visa Ta bort permanent i snabbmenyer"
     },
     "show-drives": {
@@ -2745,7 +2746,7 @@
       "request-extraction": "Kunde inte begära uppackning: {error}",
       "trash-move-start": "Kunde inte börja flytta objekten ut ur papperskorgen.",
       "trash-source": "Flytta objekt direkt från papperskorgen till en lokal mapp.",
-      "unsupported-location": "Filöverföringar stöder lokala mappar och monterade SFTP-, SMB- eller WebDAV-mappar utanför papperskorgen."
+      "unsupported-location": "Filöverföringar kräver platser som stöds utanför papperskorgen, lokalt, på en enhet eller på en monterad fjärrplats."
     },
     "history-tree": {
       "cancelled": "Registrering av överföringshistorik avbröts.",
@@ -2857,7 +2858,7 @@
       "symlink-failed": "Kunde inte skapa symbolisk länk",
       "symlink-namespace": "Symboliska länkar kräver samma lokala namnrymd eller SFTP-servernamnrymd.",
       "too-many-sources": "För många överföringskällor.",
-      "unsupported-location": "Den här överföringen kräver lokala platser eller monterade SFTP-, SMB- eller WebDAV-platser."
+      "unsupported-location": "Den här överföringen kräver platser som stöds, lokalt, på en enhet eller på en monterad fjärrplats."
     },
     "provider-item": {
       "cancelled": "Åtgärden avbröts.",

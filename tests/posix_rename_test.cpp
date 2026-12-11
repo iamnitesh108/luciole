@@ -11,6 +11,7 @@
 #include <print>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -89,7 +90,7 @@ namespace {
     const auto root = f.open();
     TEST_CHECK(luciole::renameExchange(root.get(), "item", root.get(), "missing") == -1 && errno == ENOENT);
     TEST_CHECK(read(f.root / "item") == "I");
-    // A folder cannot trade places with an item inside it; both directions fail partway through a fallback swap.
+    // A folder cannot trade places with an item inside it.
     fs::create_directories(f.root / "folder/sub");
     write(f.root / "folder/sub/inner", "N");
     const auto sub = f.open("folder/sub");
@@ -97,6 +98,27 @@ namespace {
     TEST_CHECK(read(f.root / "folder/sub/inner") == "N");
     TEST_CHECK(luciole::renameExchange(root.get(), "folder", sub.get(), "inner") == -1 && errno == EINVAL);
     TEST_CHECK(read(f.root / "folder/sub/inner") == "N" && fs::is_directory(f.root / "folder"));
+    TEST_CHECK(noExchangeTemporaries(f.root));
+  }
+
+  void testUnsupportedFlags(int error) {
+    Fixture f;
+    fs::create_directory(f.root / "stage");
+    write(f.root / "stage/item", "new");
+    write(f.root / "target", "old");
+    const auto root = f.open();
+    const auto stage = f.open("stage");
+    struct stat item{}, target{};
+    TEST_CHECK(::lstat((f.root / "stage/item").c_str(), &item) == 0);
+    TEST_CHECK(::lstat((f.root / "target").c_str(), &target) == 0);
+    TEST_CHECK(luciole::renameNoReplace(stage.get(), "item", root.get(), "vacant") == -1 && errno == error);
+    TEST_CHECK(luciole::renameNoReplace(stage.get(), "item", root.get(), "target") == -1 && errno == error);
+    TEST_CHECK(luciole::renameExchange(stage.get(), "item", root.get(), "target") == -1 && errno == error);
+    TEST_CHECK(!fs::exists(f.root / "vacant"));
+    TEST_CHECK(read(f.root / "stage/item") == "new" && read(f.root / "target") == "old");
+    struct stat after{};
+    TEST_CHECK(::lstat((f.root / "stage/item").c_str(), &after) == 0 && luciole::sameFileRevision(item, after));
+    TEST_CHECK(::lstat((f.root / "target").c_str(), &after) == 0 && luciole::sameFileRevision(target, after));
     TEST_CHECK(noExchangeTemporaries(f.root));
   }
 
@@ -130,10 +152,14 @@ namespace {
 
 int main() {
   try {
-    testNoReplace();
-    testExchange();
-    testExchangeFailuresRestoreNames();
-    testExchangeIntoReadOnlyLeavesItemsUntouched();
+    if (const char* error = std::getenv("LUCIOLE_TEST_RENAME_ERROR")) {
+      testUnsupportedFlags(std::string_view(error) == "ENOSYS" ? ENOSYS : EINVAL);
+    } else {
+      testNoReplace();
+      testExchange();
+      testExchangeFailuresRestoreNames();
+      testExchangeIntoReadOnlyLeavesItemsUntouched();
+    }
     std::println("posix rename checks passed");
     return 0;
   } catch (const std::exception& error) {
