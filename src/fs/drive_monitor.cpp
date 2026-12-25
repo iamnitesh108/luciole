@@ -681,7 +681,7 @@ void luciole::DriveMonitor::refreshUsage(DriveUsageScope scope) {
     if (drive.activation || !drive.root) {
       continue;
     }
-    if (scope == DriveUsageScope::Local && (drive.kind == DriveKind::Network || !drive.root->isNative())) {
+    if (scope == DriveUsageScope::Local && !localUsageQuery(drive, m_state->systemMounts.mountedFilesystems())) {
       continue;
     }
     if (!m_state->usagePending.insert(drive.key).second) {
@@ -1142,6 +1142,17 @@ void luciole::mergeRemovableMounts(
         .kind = DriveKind::Removable,
     });
   }
+}
+
+bool luciole::localUsageQuery(const Drive& drive, std::span<const MountedFilesystem> mounted) {
+  const auto path = drive.root && drive.root->isNative() ? drive.root->nativePath() : std::nullopt;
+  if (!path || drive.kind == DriveKind::Network) {
+    return false;
+  }
+  // An active automount keeps its autofs entry below the file system mounted on it.
+  return std::ranges::none_of(mounted, [target = normalizeMountPath(*path)](const MountedFilesystem& entry) {
+    return entry.path == target && (entry.type == "autofs" || removableFilesystemType(entry.type));
+  });
 }
 
 luciole::DriveKind luciole::classifyDrive(const DriveClassification& input) {

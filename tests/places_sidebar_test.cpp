@@ -799,6 +799,29 @@ namespace {
     TEST_CHECK(drives.drives().back().key == "volume:/dev/sdb1");
   }
 
+  void testLocalUsageQuery() {
+    using namespace luciole;
+    const std::vector<MountedFilesystem> mounted{
+        {.path = "/mnt/disk", .source = "/dev/sdb1", .type = "ext4"},
+        {.path = "/mnt/idle", .source = "systemd-1", .type = "autofs"},
+        {.path = "/mnt/idle", .source = "/dev/sdc1", .type = "ext4"},
+        {.path = "/mnt/phone", .source = "ifuse", .type = "fuse.ifuse"},
+    };
+    const auto queried = [&](Location root, DriveKind kind) {
+      Drive drive;
+      drive.root = std::move(root);
+      drive.kind = kind;
+      return localUsageQuery(drive, mounted);
+    };
+    TEST_CHECK(queried(Location::fromPath("/mnt/disk"), DriveKind::Local));
+    TEST_CHECK(queried(Location::fromPath("/mnt/disk"), DriveKind::Removable));
+    TEST_CHECK(!queried(Location::fromPath("/mnt/disk"), DriveKind::Network));
+    TEST_CHECK(!queried(Location::fromPath("/mnt/idle"), DriveKind::Local));
+    TEST_CHECK(!queried(Location::fromPath("/mnt/phone"), DriveKind::Removable));
+    TEST_CHECK(!queried(Location::fromUri("mtp://usb-001/"), DriveKind::Removable));
+    TEST_CHECK(!localUsageQuery({}, mounted));
+  }
+
   // A drive mounted without rebuilding the sidebar has no usage until something queries it again.
   void testDriveUsageRefresh(const Fixture& fixture) {
     luciole::PinService pins(fixture.root / "usage-state.toml", fixture.root / "bookmarks", {});
@@ -856,6 +879,7 @@ int main() {
     testClassifyDrive();
     const Fixture fixture;
     testMergeRemovableMounts();
+    testLocalUsageQuery();
     testSectionsHotplugAndTree(fixture);
     testDriveUsageRefresh(fixture);
     std::println("PlacesSidebar sections tests passed");

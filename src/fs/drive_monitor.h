@@ -89,8 +89,12 @@ namespace luciole {
   // "-part"s removed so "phone-samsung-galaxy-s" maps as "phone". Empty for any other name.
   std::string_view deviceGlyph(std::string_view iconName);
 
-  // Which drives a usage refresh queries. Local leaves out network shares and phones, where a query costs a round trip.
+  // Which drives a usage refresh queries. Local leaves out network shares and phones, where a query costs a round trip,
+  // and automounts, where a repeated query stops idle expiry.
   enum class DriveUsageScope : std::uint8_t { All, Local };
+
+  // Whether DriveUsageScope::Local includes a mounted drive.
+  bool localUsageQuery(const Drive& drive, std::span<const MountedFilesystem> mounted);
 
   // Main-context view of GIO's volume monitor. Callbacks run on the main context and must not throw.
   class DriveMonitor {
