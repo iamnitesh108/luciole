@@ -1,4 +1,5 @@
 #include "browser/places.h"
+#include "core/timer_manager.h"
 #include "event_loop/glib_poll_source.h"
 #include "fs/drive_monitor.h"
 #include "fs/gio_interop.h"
@@ -797,6 +798,53 @@ namespace {
     g_signal_emit_by_name(activeMonitor, "volume-changed", bravo.get());
     TEST_CHECK(drives.drives().back().key == "volume:/dev/sdb1");
   }
+
+  // A drive mounted without rebuilding the sidebar has no usage until something queries it again.
+  void testDriveUsageRefresh(const Fixture& fixture) {
+    luciole::PinService pins(fixture.root / "usage-state.toml", fixture.root / "bookmarks", {});
+    pins.reload();
+    waitPins(pins);
+    currentVolumes.clear();
+    currentMounts.clear();
+    luciole::DriveMonitor drives;
+    drives.start();
+
+    std::vector<luciole::GioPtr<GVolume>> volumes;
+    const auto attach = [&](const char* id, const char* folder) {
+      const auto uri = luciole::Location::fromPath((fixture.root / folder).native()).uri();
+      volumes.push_back(makeVolume({.name = id, .id = id, .volumeClass = "device", .mountUri = uri.c_str()}));
+      currentVolumes.push_back(volumes.back().get());
+      g_signal_emit_by_name(activeMonitor, "volume-added", volumes.back().get());
+      const auto key = drives.drives().back().key;
+      TEST_CHECK(drives.find(key)->root && !drives.find(key)->usage);
+      return key;
+    };
+    const auto waitUsage = [&](const std::string& key) {
+      waitUntil([&] {
+        TimerManager::instance().tick();
+        return drives.find(key)->usage.has_value();
+      });
+    };
+
+    {
+      luciole::PlacesSidebar sidebar(pins, drives, std::chrono::hours(1));
+      (void)sidebarLabels(sidebar);
+      const auto shown = attach("shown", "mnt-local");
+      sidebar.setPollingActive(true);
+      waitUsage(shown);
+      const auto changed = attach("changed", "mnt-iso");
+      sidebar.notifyLocationsChanged({}, true);
+      waitUsage(changed);
+    }
+
+    luciole::PlacesSidebar sidebar(pins, drives, std::chrono::milliseconds(1));
+    (void)sidebarLabels(sidebar);
+    sidebar.setPollingActive(true);
+    waitUsage(attach("polled", "mnt-sd"));
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() >= 0);
+    sidebar.setPollingActive(false);
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() < 0);
+  }
 } // namespace
 
 int main() {
@@ -809,6 +857,7 @@ int main() {
     const Fixture fixture;
     testMergeRemovableMounts();
     testSectionsHotplugAndTree(fixture);
+    testDriveUsageRefresh(fixture);
     std::println("PlacesSidebar sections tests passed");
   } catch (const std::exception& error) {
     std::println(stderr, "PlacesSidebar sections test failed: {}", error.what());

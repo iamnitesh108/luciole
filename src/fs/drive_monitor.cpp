@@ -637,7 +637,7 @@ void luciole::DriveMonitor::setUsageChangedCallback(std::function<void()> callba
   m_state->usageChanged = std::move(callback);
 }
 
-void luciole::DriveMonitor::refreshUsage() {
+void luciole::DriveMonitor::refreshUsage(DriveUsageScope scope) {
   struct Request {
     std::weak_ptr<State> state;
     std::string key;
@@ -678,7 +678,13 @@ void luciole::DriveMonitor::refreshUsage() {
   };
   for (const auto& drive : m_state->drives) {
     // Querying an automount's usage would keep the share active and stop idle expiry.
-    if (drive.activation || !drive.root || !m_state->usagePending.insert(drive.key).second) {
+    if (drive.activation || !drive.root) {
+      continue;
+    }
+    if (scope == DriveUsageScope::Local && (drive.kind == DriveKind::Network || !drive.root->isNative())) {
+      continue;
+    }
+    if (!m_state->usagePending.insert(drive.key).second) {
       continue;
     }
     g_file_query_filesystem_info_async(
