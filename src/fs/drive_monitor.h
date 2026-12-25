@@ -112,7 +112,8 @@ namespace luciole {
     const std::vector<Drive>& drives() const;
     const Drive* find(const std::string& key) const;
     void setChangedCallback(std::function<void()> callback);
-    // Re-queries usage of the mounted drives in `scope` asynchronously; a drive with a query in flight is skipped.
+    // Re-queries usage of the mounted drives in `scope` asynchronously. For a drive with a query in flight, All queries
+    // it once more afterwards and Local skips it.
     void refreshUsage(DriveUsageScope scope = DriveUsageScope::All);
     // Runs on the main context when a drive's usage changes. Must not throw.
     void setUsageChangedCallback(std::function<void()> callback);

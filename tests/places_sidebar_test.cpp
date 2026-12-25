@@ -849,6 +849,17 @@ namespace {
       });
     };
 
+    // A refresh asked for while the drive's query runs must not be lost: that query answers for the old mount here.
+    const auto moved = attach("moved", "mnt-local");
+    drives.refreshUsage();
+    setVolumeMount(
+        volumes.back().get(), luciole::Location::fromPath((fixture.root / "mnt-iso").native()).uri().c_str()
+    );
+    g_signal_emit_by_name(activeMonitor, "volume-changed", volumes.back().get());
+    TEST_CHECK(!drives.find(moved)->usage);
+    drives.refreshUsage();
+    waitUsage(moved);
+
     {
       luciole::PlacesSidebar sidebar(pins, drives, std::chrono::hours(1));
       (void)sidebarLabels(sidebar);
